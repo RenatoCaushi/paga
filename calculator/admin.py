@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib import admin
 
-from .models import LaborYear, MaternityYear, NoticeYear, Subscriber, TaxBand, TaxYear
+from .models import LaborYear, MaternityYear, NoticeYear, SelfEmployedYear, Subscriber, TaxBand, TaxYear
 
 
 class TaxBandFormSet(forms.BaseInlineFormSet):
@@ -100,6 +100,22 @@ class NoticeYearAdmin(admin.ModelAdmin):
             "severance_min_years", "severance_days_per_year", "days_per_month")}),
         ("Dëmshpërblime", {"fields": (
             "procedure_penalty_months", "unjust_max_months", "walkout_liability_weeks", "lawsuit_days")}),
+    )
+
+
+@admin.register(SelfEmployedYear)
+class SelfEmployedYearAdmin(admin.ModelAdmin):
+    list_display = ("year", "zero_tax_turnover", "zero_tax_until", "social_rate", "health_rate",
+                    "vat_threshold", "vat_rate")
+    fieldsets = (
+        (None, {"fields": ("year",)}),
+        ("Tatimi mbi të ardhurat (Ligji 29/2023, nenet 24 dhe 69)", {"fields": (
+            "zero_tax_turnover", "zero_tax_until", "business_band_limit", "business_rate_1", "business_rate_2")}),
+        ("Kontributet (VKM 77/2015; si thyesë: 0.23 = 23%)", {"fields": (
+            "social_rate", "health_rate", "health_base_multiplier")}),
+        ("TVSH", {"fields": ("vat_threshold", "vat_rate")}),
+        ("Punësim i fshehur (neni 12/1/ç)", {"fields": ("one_client_pct", "few_clients_pct", "few_clients_count")}),
+        ("Shpenzime të supozuara (neni 14)", {"fields": ("deemed_expense_turnover", "deemed_expense_pct")}),
     )
 
 

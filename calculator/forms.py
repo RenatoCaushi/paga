@@ -8,9 +8,10 @@ from .payroll import MAX_GROSS
 class AmountField(forms.CharField):
     """Shumë në lekë; pranon '100,000' ose '100 000'."""
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, max_amount=MAX_GROSS, **kwargs):
         kwargs.setdefault("widget", forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "off"}))
         super().__init__(*args, **kwargs)
+        self.max_amount = max_amount
 
     def clean(self, value):
         value = super().clean(value)
@@ -20,7 +21,7 @@ class AmountField(forms.CharField):
             amount = float(value.replace(",", "").replace(" ", ""))
         except ValueError:
             raise forms.ValidationError("Shkruaj një numër të vlefshëm.")
-        if amount < 0 or amount > MAX_GROSS:
+        if amount < 0 or amount > self.max_amount:
             raise forms.ValidationError("Shkruaj një vlerë më të arsyeshme.")
         return amount
 
@@ -142,6 +143,61 @@ class NoticeForm(forms.Form):
             self.add_error("contract_end", "Data e përfundimit duhet të jetë pas fillimit.")
         if data.get("monthly") is not None and data["monthly"] <= 0:
             self.add_error("monthly", "Shkruaj pagën.")
+        return data
+
+
+class PercentField(forms.CharField):
+    """Përqindje 0–100 (opsionale)."""
+
+    def __init__(self, label, **kwargs):
+        kwargs.setdefault("required", False)
+        kwargs.setdefault("widget", forms.TextInput(attrs={"inputmode": "decimal", "placeholder": "p.sh. 60"}))
+        super().__init__(label=label, **kwargs)
+
+    def clean(self, value):
+        value = super().clean(value)
+        if value in (None, ""):
+            return None
+        try:
+            pct = float(value.replace(",", ".").replace("%", "").strip())
+        except ValueError:
+            raise forms.ValidationError("Shkruaj një përqindje nga 0 deri në 100.")
+        if not 0 <= pct <= 100:
+            raise forms.ValidationError("Shkruaj një përqindje nga 0 deri në 100.")
+        return pct
+
+
+ANNUAL_MAX = 1_000_000_000
+
+
+class SelfEmployedForm(forms.Form):
+    income = AmountField(label="Të ardhurat bruto në vit (lekë, pa TVSH)", max_amount=ANNUAL_MAX,
+                         help_text="Gjithë sa faturon në një vit.")
+    expenses = AmountField(label="Shpenzimet e dokumentuara me fatura në vit (opsionale)", required=False,
+                           max_amount=ANNUAL_MAX,
+                           help_text="Përdoren vetëm kur të ardhurat kalojnë pragun e tatimit 0%.")
+    declared_wage = AmountField(label="Paga mujore që deklaron për sigurimet (opsionale)", required=False,
+                                help_text="Lëre bosh për pagën minimale. Mund të deklarosh më shumë, deri në pagën maksimale.")
+    biggest_client_pct = PercentField("Sa % e të ardhurave vjen nga klienti më i madh?")
+    two_biggest_pct = PercentField("Sa % vjen nga dy klientët më të mëdhenj bashkë?")
+    foreign_only = forms.BooleanField(required=False, label="Punoj vetëm për klientë të huaj (pa seli në Shqipëri)")
+
+    def __init__(self, *args, min_wage, social_cap, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.min_wage, self.social_cap = min_wage, social_cap
+
+    def clean(self):
+        data = super().clean()
+        if data.get("income") is not None and data["income"] <= 0:
+            self.add_error("income", "Shkruaj të ardhurat.")
+        wage = data.get("declared_wage")
+        if wage is not None and not self.min_wage <= wage <= self.social_cap:
+            self.add_error("declared_wage", f"Paga e deklaruar duhet të jetë nga {self.min_wage:,} deri në "
+                                            f"{self.social_cap:,} lekë.")
+        big, two = data.get("biggest_client_pct"), data.get("two_biggest_pct")
+        if big is not None and two is not None and two < big:
+            self.add_error("two_biggest_pct", "Dy klientët bashkë nuk mund të kenë më pak se klienti më i madh.")
+        data["expenses"] = data.get("expenses") or 0
         return data
 
 

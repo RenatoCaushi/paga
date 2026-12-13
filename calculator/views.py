@@ -11,7 +11,8 @@ from django.views.decorators.csrf import csrf_exempt
 from .checker import check_payslip
 from .context_processors import page_title
 from .emails import RESEND_AFTER, read_token, send_confirmation, send_due_emails
-from .forms import MaternityForm, NoticeForm, OvertimeForm, PayslipForm, SubscribeForm
+from .forms import MaternityForm, NoticeForm, OvertimeForm, PayslipForm, SelfEmployedForm, SubscribeForm
+from .selfemployed import calculate as calculate_self_employed, get_self_employed_rules, next_year_rules
 from .labor import get_labor_rules, net_effect, overtime_pay, warnings_for
 from .maternity import calculate as calculate_maternity, get_maternity_rules
 from .notice import calculate as calculate_notice, get_notice_rules
@@ -261,6 +262,33 @@ def notice(request):
         "page_title": page_title("Njoftimi dhe dëmshpërblimi"),
         "page_description": "Sa është afati i njoftimit dhe shpërblimi për vjetërsi kur largohesh nga puna "
                             "në Shqipëri, sipas Kodit të Punës. Llogaritje falas, pa regjistrim.",
+    })
+    add_never_cache_headers(response)
+    return response
+
+
+def self_employed(request):
+    """I vetëpunësuar / freelancer. POST, asgjë nuk ruhet."""
+    rates = get_rates()
+    rules = get_self_employed_rules()
+    result = None
+    form = SelfEmployedForm(request.POST or None, min_wage=rates["min_wage"], social_cap=rates["social_cap"])
+    if request.method == "POST" and form.is_valid():
+        result = calculate_self_employed(r=rules, rates=rates, **form.cleaned_data)
+    nxt = next_year_rules(rules["year"])
+    pct = lambda x: format(x * 100, ".4g")  # 0.034 -> "3.4", 0.23 -> "23"
+    response = render(request, "calculator/self_employed.html", {
+        "form": form,
+        "result": result,
+        "rules": rules,
+        "pct": {k: pct(rules[k]) for k in ("business_rate_1", "business_rate_2", "social_rate", "health_rate",
+                                           "vat_rate", "deemed_expense_pct")},
+        "next_vat_pct": pct(nxt["vat_rate"]) if nxt else None,
+        "next_rules": nxt if nxt and (nxt["vat_threshold"], nxt["vat_rate"]) != (rules["vat_threshold"], rules["vat_rate"]) else None,
+        "rates": rates,
+        "page_title": page_title("I vetëpunësuar / freelancer"),
+        "page_description": "Sa paguan një i vetëpunësuar ose freelancer në Shqipëri: sigurimet, tatimi 0% deri në "
+                            "14 milionë lekë, TVSH dhe rregulli i klientit të vetëm. Llogaritje falas, pa regjistrim.",
     })
     add_never_cache_headers(response)
     return response

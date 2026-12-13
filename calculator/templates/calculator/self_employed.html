@@ -1,0 +1,120 @@
+{% extends "calculator/base.html" %}
+{% load humanize %}
+
+{% block tagline %}Sigurimet, tatimi dhe TVSH për të vetëpunësuarit dhe freelancerët{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2 style="margin-top:0">I vetëpunësuar / freelancer</h2>
+    <p class="note">Për personat fizikë të regjistruar si të vetëpunësuar (me NIPT). Shkruaj të ardhurat e një viti. <b>Asnjë shifër nuk ruhet.</b></p>
+    <form method="post" novalidate class="stack">
+      {% csrf_token %}
+      <fieldset>
+        <legend>Të ardhurat</legend>
+        <label for="{{ form.income.id_for_label }}">{{ form.income.label }}</label>{{ form.income }}
+        <span class="hint" id="{{ form.income.auto_id }}_helptext">{{ form.income.help_text }}</span>{{ form.income.errors }}
+        <label for="{{ form.expenses.id_for_label }}">{{ form.expenses.label }}</label>{{ form.expenses }}
+        <span class="hint" id="{{ form.expenses.auto_id }}_helptext">{{ form.expenses.help_text }}</span>{{ form.expenses.errors }}
+        <label for="{{ form.declared_wage.id_for_label }}">{{ form.declared_wage.label }}</label>{{ form.declared_wage }}
+        <span class="hint" id="{{ form.declared_wage.auto_id }}_helptext">{{ form.declared_wage.help_text }}</span>{{ form.declared_wage.errors }}
+      </fieldset>
+
+      <fieldset>
+        <legend>Klientët (opsionale)</legend>
+        <label for="{{ form.biggest_client_pct.id_for_label }}">{{ form.biggest_client_pct.label }}</label>{{ form.biggest_client_pct }}{{ form.biggest_client_pct.errors }}
+        <label for="{{ form.two_biggest_pct.id_for_label }}">{{ form.two_biggest_pct.label }}</label>{{ form.two_biggest_pct }}{{ form.two_biggest_pct.errors }}
+        <label class="check" for="{{ form.foreign_only.id_for_label }}">{{ form.foreign_only }} {{ form.foreign_only.label }}</label>
+      </fieldset>
+
+      <button type="submit">Llogarit</button>
+    </form>
+  </div>
+
+  {% if result %}
+  <div class="card">
+    <h3>Të mbetet në vit</h3>
+    <div class="net">{{ result.left|intcomma }} lekë</div>
+    <p>rreth <b>{{ result.left_monthly|intcomma }} lekë në muaj</b>, pas sigurimeve{% if result.tax.amount %}, tatimit{% endif %}{% if result.expenses %} dhe shpenzimeve{% endif %}.</p>
+    <table>
+      <tr><td>Të ardhurat bruto</td><td class="num">{{ result.income|intcomma }}</td></tr>
+      {% if result.expenses %}<tr><td>Shpenzimet e dokumentuara</td><td class="num">−{{ result.expenses|intcomma }}</td></tr>{% endif %}
+      <tr><td>Sigurime shoqërore ({{ pct.social_rate }}% × {{ result.contrib.wage|intcomma }} × 12 muaj)</td><td class="num">−{{ result.contrib.social_annual|intcomma }}</td></tr>
+      <tr><td>Sigurime shëndetësore ({{ result.contrib.health|intcomma }} × 12 muaj)</td><td class="num">−{{ result.contrib.health_annual|intcomma }}</td></tr>
+      <tr><td>Tatimi mbi të ardhurat</td><td class="num">{% if result.tax.amount %}−{{ result.tax.amount|intcomma }}{% else %}0{% endif %}</td></tr>
+      <tr class="total"><td>Të mbetet</td><td class="num">{{ result.left|intcomma }}</td></tr>
+    </table>
+
+    <h3>Sigurimet</h3>
+    <p><b>{{ result.contrib.monthly|intcomma }} lekë në muaj</b> ({{ result.contrib.annual|intcomma }} në vit):
+      {{ result.contrib.social|intcomma }} sigurime shoqërore + {{ result.contrib.health|intcomma }} sigurime shëndetësore.
+      Sigurimet shoqërore janë {{ pct.social_rate }}% e pagës që deklaron, nga {{ rates.min_wage|intcomma }} deri në {{ rates.social_cap|intcomma }} lekë;
+      sa më e lartë paga e deklaruar, aq më i lartë pensioni dhe pagesat e barrëlindjes. Sigurimet shëndetësore janë fikse:
+      {{ pct.health_rate }}% e {{ rules.health_base_multiplier }}-fishit të pagës minimale (VKM 77/2015).
+      Afatin mujor të pagesës kontrolloje me Drejtorinë e Përgjithshme të Tatimeve.</p>
+
+    <h3>Tatimi</h3>
+    {% if result.tax.regime == "zero" %}
+      <p class="ok">0 lekë: të ardhurat deri në {{ rules.zero_tax_turnover|intcomma }} lekë në vit tatohen me 0% deri më {{ result.zero_until|date:"d.m.Y" }}
+        (Ligji 29/2023, neni 69). Kjo vlen edhe për profesionet e lira (Gjykata Kushtetuese, vendimi 52/2024).
+        Deklarata vjetore dorëzohet gjithsesi deri më 31 mars.</p>
+    {% else %}
+      <table>
+        <tr><td>Fitimi (të ardhurat − shpenzimet − sigurimet)</td><td class="num">{{ result.tax.profit|intcomma }}</td></tr>
+        <tr><td>Zbritja personale vjetore (neni 22)</td><td class="num">−{{ result.tax.deduction|intcomma }}</td></tr>
+        <tr><td>Fitimi i tatueshëm</td><td class="num">{{ result.tax.taxable|intcomma }}</td></tr>
+        <tr class="total"><td>Tatimi ({{ pct.business_rate_1 }}% deri në {{ rules.business_band_limit|intcomma }}, {{ pct.business_rate_2 }}% mbi të)</td><td class="num">{{ result.tax.amount|intcomma }}</td></tr>
+      </table>
+      <p class="note">Të ardhurat kalojnë {{ rules.zero_tax_turnover|intcomma }} lekë, ndaj nuk vlen norma 0% (neni 69) dhe fitimi tatohet sipas nenit 24.
+        Këtu sigurimet e tua zbriten si shpenzim; kontrolloje me kontabilistin. Tatimi parapaguhet me këste tremujore (neni 63).</p>
+    {% endif %}
+
+    {% if result.vat_required %}
+    <p class="bad">TVSH: të ardhurat kalojnë pragun prej {{ rules.vat_threshold|intcomma }} lekë në vit. Duhet të regjistrohesh për TVSH
+      dhe të faturosh me {{ pct.vat_rate }}% TVSH (Ligji 92/2014).</p>
+    {% endif %}
+
+    {% if result.employment_risk %}
+    <div class="card warn" style="box-shadow:none">
+      <b>Kujdes, neni 12 i Ligjit 29/2023:</b>
+      {% if result.one_client %}{{ rules.one_client_pct }}% ose më shumë e të ardhurave vjen nga një klient{% else %}{{ rules.few_clients_pct }}% ose më shumë vjen nga më pak se {{ rules.few_clients_count }} klientë{% endif %}.
+      Në këtë rast të ardhurat mund të trajtohen si <b>të ardhura nga punësimi</b> (tatohen si pagë), përveç nëse dorëzon
+      <b>deklaratën e statusit të vetëpunësuarit</b> në mars, bashkë me deklaratën vjetore, dhe administrata tatimore e pranon.
+      Rregulli nuk vlen kur punon vetëm për klientë të huaj pa seli në Shqipëri.
+    </div>
+    {% elif result.foreign_only %}{% if result.one_client or result.few_clients %}
+    <p class="note">Punon vetëm për klientë të huaj, ndaj rregulli i klientit të vetëm (neni 12/1/ç) nuk vlen: të ardhurat janë nga biznesi.</p>
+    {% endif %}{% endif %}
+
+    {% if result.comparison %}
+    <h3>Po të ishe punonjës?</h3>
+    <p>Me të njëjtën kosto për klientin ({{ result.income|intcomma }} lekë në vit), si punonjës do të kishe pagë bruto rreth
+      <b>{{ result.comparison.gross|intcomma }} lekë</b> dhe neto rreth <b>{{ result.comparison.net|intcomma }} lekë në muaj</b>
+      (sipas normave të pagës {{ rates.year }}). Si i vetëpunësuar të mbeten rreth {{ result.left_monthly|intcomma }} lekë në muaj:
+      <b>{{ result.comparison.diff_abs|intcomma }} lekë {% if result.comparison.diff >= 0 %}më shumë{% else %}më pak{% endif %}</b> se si punonjës.</p>
+    <p class="note">Krahasim i përafërt: punonjësi ka edhe pushime të paguara, raport mjekësor, njoftim dhe shpërblim për vjetërsi,
+      dhe pension mbi pagën e plotë; i vetëpunësuari paguan sigurime vetëm mbi pagën që deklaron.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="card note">
+    <b>Rregullat ({{ rules.year }}):</b> tatim 0% për të ardhura deri në {{ rules.zero_tax_turnover|intcomma }} lekë në vit, deri më {{ rules.zero_tax_until|date:"d.m.Y" }};
+    mbi të, {{ pct.business_rate_1 }}% e fitimit deri në {{ rules.business_band_limit|intcomma }} dhe {{ pct.business_rate_2 }}% mbi të.
+    Sigurime: {{ pct.social_rate }}% mbi pagën e deklaruar dhe {{ pct.health_rate }}% mbi {{ rules.health_base_multiplier }}-fishin e pagës minimale.
+    TVSH: regjistrim mbi {{ rules.vat_threshold|intcomma }} lekë në vit, norma {{ pct.vat_rate }}%.
+    {% if next_rules %}<br><b>Nga 1 janari {{ next_rules.year }}:</b> pragu i TVSH bëhet {{ next_rules.vat_threshold|intcomma }} lekë dhe norma {{ next_vat_pct }}%
+      (pragu me VKM 822/2026; norma sipas paketës fiskale të miratuar nga Kuvendi, pas botimit në Fletoren Zyrtare).
+      Nëse në {{ rules.year }} i ke kaluar {{ next_rules.vat_threshold|intcomma }} lekë, pyet Drejtorinë e Tatimeve nëse duhet të regjistrohesh.{% endif %}
+    <br>Me qarkullim deri në {{ rules.deemed_expense_turnover|intcomma }} lekë mund të zgjedhësh shpenzime të supozuara {{ pct.deemed_expense_pct }}% në vend të faturave (neni 14);
+    sa kohë vlen norma 0%, kjo nuk ndryshon tatimin.
+    <br>Pjesëtarët e familjes që punojnë pa pagë me ty paguajnë sigurime mbi pagën minimale. Të vetëpunësuarit në bujqësi kanë rregulla të veçanta dhe nuk llogariten këtu.
+    Rezultati është informativ, jo këshillë tatimore.
+  </div>
+
+  <p class="based-on"><b>Bazuar në:</b>
+    <a href="https://tatime.gov.al/wp-content/uploads/2026/09/Ligj-Nr.-29-2023-Per-Tatimin-mbi-te-Ardhurat-i-ndryshuar.pdf" target="_blank" rel="noopener">Ligji 29/2023 “Për tatimin mbi të ardhurat”</a>, nenet 12, 14, 22, 24, 63, 69 ·
+    <a href="https://www.gjk.gov.al/include_php/previewdoc.php?id_kerkesa_vendimi=4267&amp;nr_vendim=1" target="_blank" rel="noopener">Gjykata Kushtetuese, vendimi 52/2024</a> ·
+    VKM 77/2015, kreu III (<a href="https://www.issh.gov.al/" target="_blank" rel="noopener">ISSH</a>) ·
+    <a href="https://www.issh.gov.al/wp-content/uploads/2023/09/LIGJ-Nr.-7703-date-11.05.1993_i-perditesuar_2023.pdf" target="_blank" rel="noopener">Ligji 7703/1993</a>, neni 11 ·
+    Ligji 92/2014 “Për TVSH-në” dhe VKM 822/2026.</p>
+{% endblock %}

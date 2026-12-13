@@ -14,7 +14,8 @@ from .checker import check_payslip
 from .emails import make_token, send_due_emails
 from .labor import DEFAULT_LABOR, net_effect, overtime_pay, warnings_for
 from .maternity import DEFAULT_MATERNITY, calculate as calculate_maternity
-from .models import LaborYear, MaternityYear, NoticeYear, Subscriber, TaxYear
+from .models import LaborYear, MaternityYear, NoticeYear, SelfEmployedYear, Subscriber, TaxYear
+from .selfemployed import DEFAULT_SELF_EMPLOYED, calculate as calculate_self_employed, next_year_rules
 from .notice import DEFAULT_NOTICE, calculate as calculate_notice
 from .payroll import DEFAULT_RATES, get_rates, gross_to_net, income_tax, min_net, net_to_gross
 
@@ -772,7 +773,7 @@ class NoticeViewTests(TestCase):
 class FormAccessibilityTests(TestCase):
     """Çdo fushë ka <label for=id> dhe çdo aria-describedby/aria-labelledby tregon një element që ekziston."""
 
-    pages = {"payslip": 5, "overtime": 13, "notice": 12, "maternity": 7}
+    pages = {"payslip": 5, "overtime": 13, "notice": 12, "maternity": 7, "self_employed": 6}
 
     def test_labels_on_every_tool_page(self):
         import re
@@ -897,3 +898,129 @@ class MaternityViewTests(TestCase):
         self.assertIsNone(resp.context["result"])
         resp = self.client.post(self.url, self.data(birth_date="2010-01-01"))
         self.assertIn("birth_date", resp.context["form"].errors)
+
+
+class _Dec2026(date):
+    """Data e fiksuar për rregullat e të vetëpunësuarit (2026, me 2027 të shtuar)."""
+
+    @classmethod
+    def today(cls):
+        return date(2026, 12, 13)
+
+
+class SelfEmployedCalcTests(TestCase):
+    def calc(self, **kw):
+        args = {"income": 2_400_000, "r": DEFAULT_SELF_EMPLOYED, "rates": DEFAULT_RATES,
+                "today": date(2026, 12, 13), **kw}
+        return calculate_self_employed(**args)
+
+    def test_zero_tax_minimum_contributions(self):
+        r = self.calc()
+        self.assertEqual((r["contrib"]["social"], r["contrib"]["health"], r["contrib"]["monthly"]), (11_500, 3_400, 14_900))
+        self.assertEqual(r["contrib"]["annual"], 178_800)
+        self.assertEqual(r["tax"]["regime"], "zero")
+        self.assertEqual(r["tax"]["amount"], 0)
+        self.assertEqual((r["left"], r["left_monthly"]), (2_221_200, 185_100))
+        self.assertFalse(r["vat_required"])
+        self.assertFalse(r["employment_risk"])
+
+    def test_employee_comparison_same_cost(self):
+        c = self.calc()["comparison"]
+        self.assertEqual(c["gross"], 171_380)            # 200 000 / 1.167
+        self.assertEqual(c["net"], gross_to_net(171_380, DEFAULT_RATES)["net"])
+        self.assertEqual(c["diff"], 185_100 - c["net"])
+        self.assertIsNone(self.calc(income=500_000)["comparison"])  # nën pagën minimale
+
+    def test_above_14m_progressive_with_expenses(self):
+        r = self.calc(income=20_000_000, expenses=2_000_000, declared_wage=100_000)
+        self.assertEqual(r["contrib"]["monthly"], 26_400)
+        t = r["tax"]
+        self.assertEqual(t["regime"], "progressive")
+        self.assertEqual((t["profit"], t["deduction"], t["taxable"]), (17_683_200, 360_000, 17_323_200))
+        self.assertEqual(t["amount"], 2_864_336)          # 15% × 14M + 23% × 3 323 200
+        self.assertEqual(r["left"], 20_000_000 - 2_000_000 - 316_800 - 2_864_336)
+        self.assertTrue(r["vat_required"])
+
+    def test_zero_regime_ends_after_2029(self):
+        t = self.calc(today=date(2030, 1, 1))["tax"]
+        self.assertEqual(t["regime"], "progressive")
+        self.assertEqual((t["profit"], t["taxable"], t["amount"]), (2_221_200, 1_861_200, 279_180))
+
+    def test_declared_wage_capped_at_max(self):
+        self.assertEqual(self.calc(declared_wage=300_000)["contrib"]["social"], 42_876)  # 23% × 186 416
+
+    def test_vat_threshold(self):
+        self.assertTrue(self.calc(income=12_000_000)["vat_required"])
+        self.assertFalse(self.calc(income=10_000_000)["vat_required"])
+
+    def test_one_client_rule(self):
+        self.assertTrue(self.calc(biggest_client_pct=85)["employment_risk"])
+        self.assertTrue(self.calc(biggest_client_pct=50, two_biggest_pct=92)["employment_risk"])
+        self.assertFalse(self.calc(biggest_client_pct=60, two_biggest_pct=85)["employment_risk"])
+        self.assertFalse(self.calc(biggest_client_pct=100, foreign_only=True)["employment_risk"])
+
+    def test_seeded_years(self):
+        r26 = SelfEmployedYear.objects.get(year=2026).as_rules()
+        self.assertEqual(r26, DEFAULT_SELF_EMPLOYED)
+        r27 = next_year_rules(2026)
+        self.assertEqual((r27["vat_threshold"], r27["vat_rate"]), (5_000_000, 0.21))
+        self.assertEqual(r27["zero_tax_turnover"], 14_000_000)
+
+
+@mock.patch("calculator.selfemployed.date", _Dec2026)
+class SelfEmployedViewTests(TestCase):
+    url = reverse_lazy("self_employed")
+
+    def test_get(self):
+        resp = self.client.get(self.url)
+        self.assertContains(resp, "<title>I vetëpunësuar / freelancer · Llogaritësi i Pagës · Shqipëri</title>")
+        self.assertContains(resp, 'class="active">I vetëpunësuar</a>')
+        self.assertContains(resp, "Bazuar në:")
+        self.assertContains(resp, "Nga 1 janari 2027:</b> pragu i TVSH bëhet 5,000,000 lekë dhe norma 21%")
+        self.assertContains(resp, "3.4%")
+        self.assertContains(self.client.get("/sitemap.xml"), "/i-vetepunesuar/</loc>")
+
+    def test_post_zero_tax_and_stores_nothing(self):
+        counts = lambda: (TaxYear.objects.count(), SelfEmployedYear.objects.count(), Subscriber.objects.count())
+        before = counts()
+        resp = self.client.post(self.url, {"income": "2,400,000"})
+        self.assertEqual(resp.context["result"]["left"], 2_221_200)
+        self.assertContains(resp, "2,221,200 lekë")
+        self.assertContains(resp, "14,900 lekë në muaj")
+        self.assertContains(resp, "tatohen me 0% deri më 31.12.2029")
+        self.assertContains(resp, "Po të ishe punonjës?")
+        self.assertNotContains(resp, "neni 12 i Ligjit 29/2023")
+        self.assertNotContains(resp, "−0<")
+        self.assertIn("no-store", resp["Cache-Control"])
+        self.assertEqual(counts(), before)
+
+    def test_post_large_income_warnings(self):
+        resp = self.client.post(self.url, {"income": "20 000 000", "expenses": "2,000,000",
+                                           "declared_wage": "100000", "biggest_client_pct": "85"})
+        self.assertEqual(resp.context["result"]["tax"]["amount"], 2_864_336)
+        self.assertContains(resp, "23% × 100,000 × 12 muaj")
+        self.assertNotContains(resp, "100,000.0")
+        self.assertContains(resp, "Duhet të regjistrohesh për TVSH")
+        self.assertContains(resp, "neni 12 i Ligjit 29/2023")
+        self.assertContains(resp, "deklaratën e statusit të vetëpunësuarit")
+
+    def test_foreign_only_note(self):
+        resp = self.client.post(self.url, {"income": "2400000", "biggest_client_pct": "100", "foreign_only": "on"})
+        self.assertNotContains(resp, "neni 12 i Ligjit 29/2023")
+        self.assertContains(resp, "Punon vetëm për klientë të huaj")
+
+    def test_admin_values_are_used(self):
+        SelfEmployedYear.objects.filter(year=2026).update(zero_tax_turnover=1_000_000)
+        resp = self.client.post(self.url, {"income": "2400000"})
+        self.assertEqual(resp.context["result"]["tax"]["amount"], 279_180)
+
+    def test_validation(self):
+        resp = self.client.post(self.url, {"income": "", "declared_wage": "40000",
+                                           "biggest_client_pct": "70", "two_biggest_pct": "60"})
+        errors = resp.context["form"].errors
+        self.assertIn("income", errors)
+        self.assertIn("declared_wage", errors)
+        self.assertIn("two_biggest_pct", errors)
+        self.assertIsNone(resp.context["result"])
+        resp = self.client.post(self.url, {"income": "2400000", "biggest_client_pct": "120"})
+        self.assertIn("biggest_client_pct", resp.context["form"].errors)

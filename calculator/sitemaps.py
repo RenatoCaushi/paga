@@ -1,16 +1,20 @@
 from django.contrib.sitemaps import Sitemap
 from django.urls import reverse
 
+TOOLS = ["payslip", "overtime", "notice", "maternity", "self_employed"]
+
 
 class StaticViewSitemap(Sitemap):
     protocol = "https"
     changefreq = "monthly"
 
     def items(self):
-        return ["index", "payslip", "overtime", "notice", "maternity", "privacy"]
+        return ["index", *TOOLS, "privacy"]
 
     def location(self, item):
         return reverse(item)
 
     def priority(self, item):
-        return {"index": 1.0, "payslip": 0.8, "overtime": 0.8, "notice": 0.8, "maternity": 0.8}.get(item, 0.3)
+        if item == "index":
+            return 1.0
+        return 0.8 if item in TOOLS else 0.3

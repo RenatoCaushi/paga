@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from django.db import models
@@ -194,6 +195,53 @@ class NoticeYear(models.Model):
     def as_rules(self):
         return {f.name: getattr(self, f.name) for f in self._meta.fields
                 if f.name not in ("id", "created_at")}
+
+
+class SelfEmployedYear(models.Model):
+    """I vetëpunësuar / freelancer: tatimi, kontributet dhe TVSH (një rresht për vit, në admin).
+
+    Burimi: Ligji 29/2023, nenet 12, 14, 22, 24, 69; VKM 77/2015, kreu III; Ligji 92/2014 (TVSH);
+    VKM 822/2026 (pragu i TVSH 5 milionë nga 2027). Paga minimale, paga maksimale dhe zbritjet
+    personale merren nga TaxYear.
+    """
+
+    year = models.PositiveIntegerField("Viti", unique=True)
+    zero_tax_turnover = models.PositiveBigIntegerField("0% tatim për të ardhura bruto deri në (lekë/vit)", default=14_000_000)
+    zero_tax_until = models.DateField("0% tatim deri më", default=date(2029, 12, 31))
+    business_band_limit = models.PositiveBigIntegerField("Kufiri i fashës së parë të fitimit (lekë/vit)", default=14_000_000)
+    business_rate_1 = models.DecimalField("Norma e parë e fitimit", max_digits=5, decimal_places=4, default=Decimal("0.15"))
+    business_rate_2 = models.DecimalField("Norma e dytë e fitimit", max_digits=5, decimal_places=4, default=Decimal("0.23"))
+    social_rate = models.DecimalField("Sigurime shoqërore (mbi pagën e deklaruar)", max_digits=5, decimal_places=4,
+                                      default=Decimal("0.23"))
+    health_rate = models.DecimalField("Sigurime shëndetësore", max_digits=5, decimal_places=4, default=Decimal("0.034"))
+    health_base_multiplier = models.PositiveIntegerField("Baza shëndetësore = paga minimale ×", default=2)
+    vat_threshold = models.PositiveBigIntegerField("Pragu i regjistrimit në TVSH (lekë/vit)", default=10_000_000)
+    vat_rate = models.DecimalField("Norma e TVSH", max_digits=5, decimal_places=4, default=Decimal("0.20"))
+    one_client_pct = models.PositiveIntegerField("Neni 12: % nga një klient", default=80)
+    few_clients_pct = models.PositiveIntegerField("Neni 12: % nga pak klientë", default=90)
+    few_clients_count = models.PositiveIntegerField("Neni 12: më pak se (klientë)", default=3)
+    deemed_expense_turnover = models.PositiveBigIntegerField("Shpenzime të supozuara: qarkullim deri në (lekë/vit)",
+                                                             default=10_000_000)
+    deemed_expense_pct = models.DecimalField("Shpenzime të supozuara për të vetëpunësuarit", max_digits=5,
+                                             decimal_places=4, default=Decimal("0.30"))
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-year"]
+        verbose_name = "I vetëpunësuar"
+        verbose_name_plural = "I vetëpunësuar (tatimi, kontributet, TVSH)"
+
+    def __str__(self):
+        return f"I vetëpunësuar {self.year}"
+
+    def as_rules(self):
+        out = {}
+        for f in self._meta.fields:
+            if f.name in ("id", "created_at"):
+                continue
+            v = getattr(self, f.name)
+            out[f.name] = float(v) if isinstance(v, Decimal) else v
+        return out
 
 
 class MaternityYear(models.Model):
