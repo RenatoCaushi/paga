@@ -31,9 +31,9 @@
       <fieldset>
         <legend>Mbrëmje dhe natë</legend>
         <label for="{{ form.evening.id_for_label }}">{{ form.evening.label }}</label>{{ form.evening }}{{ form.evening.errors }}
-        <label for="{{ form.evening_ot.id_for_label }}">{{ form.evening_ot.label }}</label>{{ form.evening_ot }}{{ form.evening_ot.errors }}
+        <label for="{{ form.evening_ot.id_for_label }}">{{ form.evening_ot.label }}</label>{{ form.evening_ot }}<span class="hint">{{ form.evening_ot.help_text }}</span>{{ form.evening_ot.errors }}
         <label for="{{ form.night.id_for_label }}">{{ form.night.label }}</label>{{ form.night }}{{ form.night.errors }}
-        <label for="{{ form.night_ot.id_for_label }}">{{ form.night_ot.label }}</label>{{ form.night_ot }}{{ form.night_ot.errors }}
+        <label for="{{ form.night_ot.id_for_label }}">{{ form.night_ot.label }}</label>{{ form.night_ot }}<span class="hint">{{ form.night_ot.help_text }}</span>{{ form.night_ot.errors }}
         <label class="check">{{ form.combine }} {{ form.combine.label }}</label>
         <p class="note">Ligji nuk e thotë shprehimisht nëse shtesa e natës mblidhet me shtesën e orëve shtesë; kontrata jote ose kontrata kolektive mund të parashikojë ndryshe.
           Nëse e çaktivizon, për orët shtesë në mbrëmje/natë merr shtesën më të madhe, jo të dyja.</p>
@@ -48,7 +48,7 @@
     Duhet të marrësh <b>në muaj</b>, mbi pagën {% if result.mode == "monthly" %}mujore{% else %}normale{% endif %}:
     <div class="net">{{ result.total|intcomma }} lekë bruto</div>
     {% if result.net is not None %}<p>≈ <b>{{ result.net|intcomma }} lekë neto</b> më shumë në dorë (pas sigurimeve dhe tatimit, përafërsisht).</p>{% endif %}
-    <p class="note">Paga orare: {{ result.hourly|floatformat:1|intcomma }} lekë/orë
+    <p class="note">Paga orare: {{ result.hourly|floatformat:"-1"|intcomma }} lekë/orë
       {% if result.mode == "monthly" %}({{ result.monthly|intcomma }} lekë / {{ rules.monthly_hours }} orë){% else %}(neto llogaritet me {{ result.monthly|intcomma }} lekë = {{ rules.monthly_hours }} orë në muaj){% endif %}.</p>
 
     {% if result.rows %}
@@ -81,7 +81,7 @@
     19:00–22:00 +{% widthratio rules.evening_pct 1 100 %}%; 22:00–06:00 +{% widthratio rules.night_pct 1 100 %}%.
     Maksimumi {{ rules.max_overtime_year }} orë shtesë në vit dhe {{ rules.max_week_hours }} orë pune në javë.
     Ndalohen orët shtesë për gratë shtatzëna dhe nënat deri sa fëmija të mbushë 1 vjeç.
-    Paga minimale orare: {{ rules.min_hourly_wage|floatformat:1 }} lekë.
+    Paga minimale orare: {{ rules.min_hourly_wage|floatformat:"-1" }} lekë.
   </div>
 
   <p class="based-on"><b>Bazuar në:</b>

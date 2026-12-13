@@ -88,11 +88,17 @@ def overtime_pay(hourly, rules, *, ot_normal=0, ot_rest=0, ot_holiday=0, rest_da
     return {"rows": rows, "total": total, "paid_rest_hours": paid_rest_hours}
 
 
+def _num(x):
+    """500.0 -> '500'; 287.36 -> '287.4'; me presje mijëshe."""
+    x = round(x, 1)
+    return f"{x:,.0f}" if x == int(x) else f"{x:,.1f}"
+
+
 def warnings_for(hourly, rules, total_ot_hours):
     out = []
     if hourly < rules["min_hourly_wage"]:
-        out.append(f"Paga orare ({hourly:,.1f} lekë) është nën pagën minimale orare "
-                   f"({rules['min_hourly_wage']:,.1f} lekë).")
+        out.append(f"Paga orare ({_num(hourly)} lekë) është nën pagën minimale orare "
+                   f"({_num(rules['min_hourly_wage'])} lekë).")
     weekly_extra = rules["max_week_hours"] - rules["normal_week_hours"]
     if total_ot_hours > weekly_extra * WEEKS_PER_MONTH:
         out.append(f"{total_ot_hours:g} orë shtesë në muaj janë mbi {rules['max_week_hours']} orë pune "

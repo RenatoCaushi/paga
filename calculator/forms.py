@@ -87,9 +87,9 @@ class OvertimeForm(forms.Form):
     rest_day = HoursField("Orë pune në ditën e pushimit javor, brenda orarit normal")
     holiday = HoursField("Orë pune në festë zyrtare që bie ditë pune, brenda orarit normal")
     evening = HoursField("Orë pune gjithsej nga 19:00 deri 22:00")
-    evening_ot = HoursField("…prej tyre, orë shtesë")
+    evening_ot = HoursField("…prej tyre, orë shtesë", help_text="Këto orë janë të përfshira te orët shtesë më lart, mos i numëro dy herë.")
     night = HoursField("Orë pune gjithsej nga 22:00 deri 06:00")
-    night_ot = HoursField("…prej tyre, orë shtesë")
+    night_ot = HoursField("…prej tyre, orë shtesë", help_text="Këto orë janë të përfshira te orët shtesë më lart, mos i numëro dy herë.")
     combine = forms.BooleanField(required=False, initial=True,
                                  label="Kombino shtesën e natës me orët shtesë")
 

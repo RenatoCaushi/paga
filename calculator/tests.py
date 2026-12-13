@@ -524,3 +524,23 @@ class OvertimeViewTests(TestCase):
     def test_existing_tools_have_based_on(self):
         self.assertContains(self.client.get(reverse("index")), "Bazuar në:")
         self.assertContains(self.client.get(reverse("payslip")), "Bazuar në:")
+
+
+class OvertimeDisplayFixTests(TestCase):
+    url = reverse_lazy("overtime")
+
+    def test_hourly_rate_without_dot_zero(self):
+        resp = self.client.post(self.url, {"pay_mode": "monthly", "pay": "87000", "ot_normal": "1"})
+        self.assertContains(resp, "Paga orare: 500 lekë/orë")
+        self.assertNotContains(resp, "500.0")
+
+    def test_hourly_rate_keeps_needed_decimal(self):
+        resp = self.client.post(self.url, {"pay_mode": "monthly", "pay": "50000", "ot_normal": "1"})
+        self.assertContains(resp, "Paga orare: 287.4 lekë/orë")
+
+    def test_warning_numbers_without_dot_zero(self):
+        self.assertIn("(250 lekë)", warnings_for(250, DEFAULT_LABOR, 0)[0])
+
+    def test_double_count_hint_under_both_fields(self):
+        resp = self.client.get(self.url)
+        self.assertContains(resp, "Këto orë janë të përfshira te orët shtesë më lart, mos i numëro dy herë.", count=2)
