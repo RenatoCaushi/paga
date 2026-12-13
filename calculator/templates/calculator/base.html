@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="{% static 'calculator/apple-touch-icon.png' %}">
   <meta name="theme-color" content="#0b3d2e">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Llogaritësi i Pagës">
+  <meta property="og:site_name" content="{{ site_name }}">
   <meta property="og:locale" content="sq_AL">
   <meta property="og:title" content="{{ page_title }}">
   <meta property="og:description" content="{{ page_description }}">
@@ -59,7 +59,7 @@
 </head>
 <body>
   <header>
-    <h1>Llogaritësi i Pagës · Shqipëri {{ rates.year }}</h1>
+    <h1>{{ site_name }}</h1>
     <p>{% block tagline %}Nga paga bruto te paga neto, me sigurimet dhe tatimin{% endblock %}</p>
   </header>
   <nav>

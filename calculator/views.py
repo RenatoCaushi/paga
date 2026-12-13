@@ -9,6 +9,7 @@ from django.utils.cache import add_never_cache_headers
 from django.views.decorators.csrf import csrf_exempt
 
 from .checker import check_payslip
+from .context_processors import page_title
 from .emails import RESEND_AFTER, read_token, send_confirmation, send_due_emails
 from .forms import PayslipForm, SubscribeForm
 from .models import Subscriber
@@ -77,7 +78,7 @@ def payslip(request):
         "form": form,
         "check": check,
         "rates": rates,
-        "page_title": f"A është e saktë paga ime? Kontrollo listëpagesën {rates['year']}",
+        "page_title": page_title("A është e saktë paga ime?"),
         "page_description": "Kontrollo nëse sigurimet dhe tatimi në listëpagesën tënde janë sipas ligjit "
                             "dhe sa humbet në pension nëse një pjesë e pagës paguhet cash pa u deklaruar.",
     })
@@ -88,7 +89,7 @@ def payslip(request):
 # --- Kujtesat me email ---
 
 def _message(request, status=200, **ctx):
-    ctx.update(rates=get_rates(), page_title=f"{ctx['title']} · Llogaritësi i Pagës")
+    ctx.update(rates=get_rates(), page_title=page_title(ctx["title"]))
     return render(request, "calculator/message.html", ctx, status=status)
 
 
@@ -173,7 +174,7 @@ def cron_send_emails(request):
 def privacy(request):
     return render(request, "calculator/privacy.html", {
         "rates": get_rates(),
-        "page_title": "Privatësia · Llogaritësi i Pagës",
+        "page_title": page_title("Privatësia"),
         "page_description": "Si i trajton Llogaritësi i Pagës të dhënat e tua: çfarë ruhet për kujtesat me email dhe si fshihen.",
     })
 

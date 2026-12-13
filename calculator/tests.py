@@ -336,7 +336,7 @@ class SeoTests(TestCase):
             '<link rel="canonical" href="https://llogaritpagen.onrender.com/">',  # pa query string
             'property="og:image" content="https://llogaritpagen.onrender.com/static/calculator/og-image.png"',
             'name="twitter:card" content="summary_large_image"',
-            'property="og:title" content="Llogaritësi i Pagës në Shqipëri 2026',
+            'property="og:title" content="Llogaritësi i Pagës · Shqipëri"',
             'calculator/favicon.svg',
         ):
             self.assertContains(resp, snippet)
@@ -349,7 +349,24 @@ class SeoTests(TestCase):
     def test_message_pages_are_noindex(self):
         resp = self.client.post(reverse("confirm", args=["bad"]))
         self.assertContains(resp, 'name="robots" content="noindex"')
-        self.assertContains(resp, "<title>Lidhja nuk është e vlefshme · Llogaritësi i Pagës</title>")
+        self.assertContains(resp, "<title>Lidhja nuk është e vlefshme · Llogaritësi i Pagës · Shqipëri</title>")
+
+    def test_site_name_has_no_year_but_rates_text_does(self):
+        resp = self.client.get(reverse("index"))
+        html = resp.content.decode()
+        for tag in ("<title>Llogaritësi i Pagës · Shqipëri</title>",
+                    "<h1>Llogaritësi i Pagës · Shqipëri</h1>",
+                    'property="og:title" content="Llogaritësi i Pagës · Shqipëri"',
+                    'name="twitter:title" content="Llogaritësi i Pagës · Shqipëri"',
+                    'property="og:site_name" content="Llogaritësi i Pagës · Shqipëri"'):
+            self.assertIn(tag, html)
+        self.assertNotRegex(html, r"(<title>|<h1>|og:title\" content=\"|twitter:title\" content=\")[^<\"]*2026")
+        self.assertIn("bazohet në normat e 2026", html)
+        self.assertIn("sipas normave të 2026", html)  # meta description
+        payslip = self.client.get(reverse("payslip"))
+        self.assertContains(payslip, "<title>A është e saktë paga ime? · Llogaritësi i Pagës · Shqipëri</title>")
+        self.assertContains(self.client.get(reverse("privacy")),
+                            "<title>Privatësia · Llogaritësi i Pagës · Shqipëri</title>")
 
     def test_robots_txt(self):
         resp = self.client.get("/robots.txt")

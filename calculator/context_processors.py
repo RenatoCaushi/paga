@@ -3,6 +3,13 @@ from django.templatetags.static import static
 
 from .payroll import get_rates
 
+# Emri i faqes, pa vit: viti shfaqet vetëm aty ku flitet për normat në fuqi.
+SITE_NAME = "Llogaritësi i Pagës · Shqipëri"
+
+
+def page_title(page):
+    return f"{page} · {SITE_NAME}"
+
 
 def seo(request):
     """Vlera të përbashkëta për <head>; pamjet mund të mbishkruajnë page_title/page_description."""
@@ -13,7 +20,8 @@ def seo(request):
         "emails_enabled": settings.EMAIL_ENABLED,
         "canonical_url": site + request.path,
         "og_image_url": site + static("calculator/og-image.png"),
-        "page_title": f"Llogaritësi i Pagës në Shqipëri {year} · Bruto në Neto",
+        "site_name": SITE_NAME,
+        "page_title": SITE_NAME,
         "page_description": (
             "Llogarit pagën neto nga bruto (dhe bruto nga neto) në Shqipëri: sigurimet shoqërore, "
             f"shëndetësore dhe tatimi mbi të ardhurat sipas normave të {year}. Falas, pa regjistrim."
