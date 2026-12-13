@@ -119,7 +119,7 @@ python manage.py send_due_emails
 | `DATABASE_URL` | PostgreSQL connection URL; SQLite is used when unset |
 | `SITE_URL` | Public base URL, used in emails, canonical and Open Graph tags |
 | `SYNC_TOKEN` | Secret for the daily `/cron/send-emails/` endpoint |
-| `EMAIL_HOST` | SMTP server; when unset, emails go to the console |
+| `EMAIL_HOST` | SMTP server. When unset, the subscribe form is hidden, `/abonohu/` returns 404 and the cron endpoint sends nothing |
 | `EMAIL_PORT` | SMTP port (default 587) |
 | `EMAIL_HOST_USER` | SMTP username |
 | `EMAIL_HOST_PASSWORD` | SMTP password or API key |

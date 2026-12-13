@@ -5,7 +5,7 @@ from unittest import mock
 
 from django.core import mail
 from django.core.management import call_command
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 
@@ -198,6 +198,7 @@ def _confirmed(email="ana@example.com", salary=150_000, days_ago=1):
     return sub
 
 
+@override_settings(EMAIL_ENABLED=True)
 class SubscribeFlowTests(TestCase):
     def test_subscribe_sends_confirmation_with_unsubscribe_link(self):
         resp = self.client.post(reverse("subscribe"), {"email": "Ana@Example.com", "gross_salary": "120,000"})
@@ -260,6 +261,7 @@ class SubscribeFlowTests(TestCase):
         self.assertContains(self.client.get(reverse("privacy")), "fshihen plotësisht")
 
 
+@override_settings(EMAIL_ENABLED=True)
 class CronEndpointTests(TestCase):
     url = reverse_lazy("cron_send_emails")
 
@@ -366,3 +368,40 @@ class SeoTests(TestCase):
         resp = self.client.get("/favicon.ico")
         self.assertEqual(resp.status_code, 301)
         self.assertTrue(resp["Location"].endswith("calculator/favicon.ico"))
+
+
+class EmailToggleTests(TestCase):
+    """Forma e abonimit shfaqet vetëm kur EMAIL_HOST është vendosur."""
+
+    @override_settings(EMAIL_ENABLED=False)
+    def test_hidden_and_disabled_without_email_host(self):
+        resp = self.client.get(reverse("index"))
+        self.assertNotContains(resp, "Më kujto me email")
+        self.assertNotContains(resp, reverse("subscribe"))
+        resp = self.client.post(reverse("subscribe"), {"email": "ana@example.com"})
+        self.assertEqual(resp.status_code, 404)
+        self.assertFalse(Subscriber.objects.exists())
+
+    @override_settings(EMAIL_ENABLED=True)
+    def test_shown_with_email_host(self):
+        resp = self.client.get(reverse("index"))
+        self.assertContains(resp, "Më kujto me email")
+        self.assertContains(resp, f'action="{reverse("subscribe")}"')
+
+    @override_settings(EMAIL_ENABLED=False)
+    def test_cron_skips_sending_without_email_host(self):
+        _confirmed(days_ago=400)
+        TaxYear.objects.create(year=2027)
+        with mock.patch.dict(os.environ, {"SYNC_TOKEN": "secret"}):
+            resp = self.client.get(reverse("cron_send_emails"), headers={"X-Sync-Token": "secret"})
+        self.assertEqual(resp.json(), {"skipped": "EMAIL_HOST not set"})
+        self.assertEqual(mail.outbox, [])
+        self.assertIsNone(Subscriber.objects.get().rates_email_sent_at)
+
+    def test_setting_follows_email_host_env(self):
+        import importlib
+        import config.settings as cfg
+        for env, expected in (({"EMAIL_HOST": "smtp-relay.brevo.com"}, True), ({"EMAIL_HOST": "  "}, False)):
+            with mock.patch.dict(os.environ, env):
+                self.assertIs(importlib.reload(cfg).EMAIL_ENABLED, expected)
+        importlib.reload(cfg)

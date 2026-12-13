@@ -81,6 +81,8 @@ SITE_URL = os.environ.get("SITE_URL", "https://llogaritpagen.onrender.com").stri
 
 # Email: SMTP nëse jepet EMAIL_HOST, përndryshe email-et shfaqen në konsolë.
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "").strip()
+# Pa EMAIL_HOST, forma e abonimit fshihet dhe cron-i nuk dërgon email-e.
+EMAIL_ENABLED = bool(EMAIL_HOST)
 if EMAIL_HOST:
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
     EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))

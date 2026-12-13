@@ -46,6 +46,7 @@
     </div>
     {% endif %}
 
+    {% if emails_enabled %}
     <div class="card">
       <h3 style="margin-top:0">Më kujto me email</h3>
       <p class="note">Merr një kujtesë para afatit të deklaratës vjetore të të ardhurave (31 mars) dhe një email me pagën tënde neto të rillogaritur kur ndryshojnë normat.
@@ -59,6 +60,7 @@
         <button type="submit">Abonohu</button>
       </form>
     </div>
+    {% endif %}
 
     <div class="card note">
       <b>Si llogaritet:</b> Neto = Bruto − sigurime shoqërore (9.5%, deri në {{ rates.social_cap|intcomma }} lekë) − sigurime shëndetësore (1.7%, pa tavan) − tatimi mbi të ardhurat.

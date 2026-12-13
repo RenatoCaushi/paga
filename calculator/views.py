@@ -93,6 +93,8 @@ def _message(request, status=200, **ctx):
 
 
 def subscribe(request):
+    if not settings.EMAIL_ENABLED:
+        raise Http404
     if request.method != "POST":
         return redirect("index")
     form = SubscribeForm(request.POST)
@@ -162,6 +164,9 @@ def cron_send_emails(request):
         raise Http404
     if not hmac.compare_digest(given.encode(), expected.encode()):
         return JsonResponse({"error": "forbidden"}, status=403)
+    if not settings.EMAIL_ENABLED:
+        # Mos i shëno email-et si të dërguara kur s'ka server email-i.
+        return JsonResponse({"skipped": "EMAIL_HOST not set"})
     return JsonResponse(send_due_emails())
 
 

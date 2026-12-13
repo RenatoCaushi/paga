@@ -10,6 +10,7 @@ def seo(request):
     year = get_rates()["year"]
     return {
         "site_url": site,
+        "emails_enabled": settings.EMAIL_ENABLED,
         "canonical_url": site + request.path,
         "og_image_url": site + static("calculator/og-image.png"),
         "page_title": f"Llogaritësi i Pagës në Shqipëri {year} · Bruto në Neto",
