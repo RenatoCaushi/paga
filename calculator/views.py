@@ -1,7 +1,8 @@
 import hmac
 import os
 
-from django.http import Http404, JsonResponse
+from django.conf import settings
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.cache import add_never_cache_headers
@@ -76,6 +77,9 @@ def payslip(request):
         "form": form,
         "check": check,
         "rates": rates,
+        "page_title": f"A është e saktë paga ime? Kontrollo listëpagesën {rates['year']}",
+        "page_description": "Kontrollo nëse sigurimet dhe tatimi në listëpagesën tënde janë sipas ligjit "
+                            "dhe sa humbet në pension nëse një pjesë e pagës paguhet cash pa u deklaruar.",
     })
     add_never_cache_headers(response)
     return response
@@ -83,16 +87,19 @@ def payslip(request):
 
 # --- Kujtesat me email ---
 
+def _message(request, status=200, **ctx):
+    ctx.update(rates=get_rates(), page_title=f"{ctx['title']} · Llogaritësi i Pagës")
+    return render(request, "calculator/message.html", ctx, status=status)
+
+
 def subscribe(request):
     if request.method != "POST":
         return redirect("index")
     form = SubscribeForm(request.POST)
     if not form.is_valid():
-        return render(request, "calculator/message.html", {
-            "rates": get_rates(), "title": "Abonimi nuk u krye",
-            "text": "Kontrollo adresën e email-it dhe pagën, pastaj provo përsëri.",
-            "form_errors": form.errors,
-        }, status=400)
+        return _message(request, status=400, title="Abonimi nuk u krye",
+                        text="Kontrollo adresën e email-it dhe pagën, pastaj provo përsëri.",
+                        form_errors=form.errors)
 
     if not form.cleaned_data["website"]:  # honeypot bosh = njeri
         email = form.cleaned_data["email"].lower()
@@ -105,17 +112,15 @@ def subscribe(request):
                 send_confirmation(sub)
 
     # E njëjta përgjigje për çdo rast, që të mos zbulohet kush është i abonuar.
-    return render(request, "calculator/message.html", {
-        "rates": get_rates(), "title": "Kontrollo email-in",
-        "text": "Të dërguam një email me lidhjen e konfirmimit. Abonimi aktivizohet vetëm pasi ta konfirmosh. "
-                "Nëse nuk e gjen, shiko edhe te Spam.",
-    })
+    return _message(request, title="Kontrollo email-in",
+                    text="Të dërguam një email me lidhjen e konfirmimit. Abonimi aktivizohet vetëm pasi ta konfirmosh. "
+                         "Nëse nuk e gjen, shiko edhe te Spam.")
 
 
 def confirm(request, token):
     email = read_token(token, "confirm")
     sub = Subscriber.objects.filter(email=email).first() if email else None
-    ctx = {"rates": get_rates()}
+    ctx = {}
     if sub is None:
         ctx.update(title="Lidhja nuk është e vlefshme",
                    text="Lidhja ka skaduar ose abonimi është fshirë. Abonohu përsëri nga faqja kryesore.")
@@ -129,13 +134,13 @@ def confirm(request, token):
     else:
         ctx.update(title="Konfirmo abonimin", text=f"Konfirmo që do të marrësh kujtesa në {sub.email}.",
                    button="Po, konfirmo")
-    return render(request, "calculator/message.html", ctx)
+    return _message(request, **ctx)
 
 
 @csrf_exempt  # tokeni i nënshkruar është mbrojtja; lejon edhe "one-click unsubscribe" nga klientët e email-it
 def unsubscribe(request, token):
     email = read_token(token, "unsubscribe")
-    ctx = {"rates": get_rates()}
+    ctx = {}
     if email is None:
         ctx.update(title="Lidhja nuk është e vlefshme", text="Kjo lidhje çregjistrimi nuk është e vlefshme.")
     elif request.method == "POST":
@@ -144,7 +149,7 @@ def unsubscribe(request, token):
     else:
         ctx.update(title="Çregjistrohu", text=f"Do të fshijmë {email} dhe nuk do të marrësh më email-e.",
                    button="Po, më çregjistro", csrf=False)
-    return render(request, "calculator/message.html", ctx)
+    return _message(request, **ctx)
 
 
 @csrf_exempt
@@ -161,4 +166,21 @@ def cron_send_emails(request):
 
 
 def privacy(request):
-    return render(request, "calculator/privacy.html", {"rates": get_rates()})
+    return render(request, "calculator/privacy.html", {
+        "rates": get_rates(),
+        "page_title": "Privatësia · Llogaritësi i Pagës",
+        "page_description": "Si i trajton Llogaritësi i Pagës të dhënat e tua: çfarë ruhet për kujtesat me email dhe si fshihen.",
+    })
+
+
+ROBOTS_TXT = """User-agent: *
+Disallow: /admin/
+Disallow: /cron/
+Disallow: /abonohu/
+
+Sitemap: {site}/sitemap.xml
+"""
+
+
+def robots_txt(request):
+    return HttpResponse(ROBOTS_TXT.format(site=settings.SITE_URL.rstrip("/")), content_type="text/plain")

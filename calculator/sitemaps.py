@@ -1,0 +1,16 @@
+from django.contrib.sitemaps import Sitemap
+from django.urls import reverse
+
+
+class StaticViewSitemap(Sitemap):
+    protocol = "https"
+    changefreq = "monthly"
+
+    def items(self):
+        return ["index", "payslip", "privacy"]
+
+    def location(self, item):
+        return reverse(item)
+
+    def priority(self, item):
+        return {"index": 1.0, "payslip": 0.8}.get(item, 0.3)

@@ -319,3 +319,44 @@ class DueEmailTests(TestCase):
         out = StringIO()
         call_command("send_due_emails", stdout=out)
         self.assertIn("rates_emails", out.getvalue())
+
+
+class SeoTests(TestCase):
+    def test_head_tags_on_home(self):
+        resp = self.client.get(reverse("index"), {"amount": "100000"})
+        for snippet in (
+            '<link rel="canonical" href="https://llogaritpagen.onrender.com/">',  # pa query string
+            'property="og:image" content="https://llogaritpagen.onrender.com/static/calculator/og-image.png"',
+            'name="twitter:card" content="summary_large_image"',
+            'property="og:title" content="Llogaritësi i Pagës në Shqipëri 2026',
+            'calculator/favicon.svg',
+        ):
+            self.assertContains(resp, snippet)
+
+    def test_payslip_has_own_title_and_canonical(self):
+        resp = self.client.get(reverse("payslip"))
+        self.assertContains(resp, "<title>A është e saktë paga ime?")
+        self.assertContains(resp, 'href="https://llogaritpagen.onrender.com/a-eshte-e-sakte-paga-ime/"')
+
+    def test_message_pages_are_noindex(self):
+        resp = self.client.post(reverse("confirm", args=["bad"]))
+        self.assertContains(resp, 'name="robots" content="noindex"')
+        self.assertContains(resp, "<title>Lidhja nuk është e vlefshme · Llogaritësi i Pagës</title>")
+
+    def test_robots_txt(self):
+        resp = self.client.get("/robots.txt")
+        self.assertEqual(resp["Content-Type"], "text/plain")
+        self.assertContains(resp, "Disallow: /admin/")
+        self.assertContains(resp, "Sitemap: https://llogaritpagen.onrender.com/sitemap.xml")
+
+    def test_sitemap(self):
+        resp = self.client.get("/sitemap.xml")
+        self.assertEqual(resp.status_code, 200)
+        for path in ("/", "/a-eshte-e-sakte-paga-ime/", "/privatesia/"):
+            self.assertContains(resp, f"https://testserver{path}</loc>")
+        self.assertNotContains(resp, "/cron/")
+
+    def test_favicon_redirect(self):
+        resp = self.client.get("/favicon.ico")
+        self.assertEqual(resp.status_code, 301)
+        self.assertTrue(resp["Location"].endswith("calculator/favicon.ico"))

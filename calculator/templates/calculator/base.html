@@ -1,10 +1,29 @@
-{% load humanize %}<!DOCTYPE html>
+{% load humanize static %}<!DOCTYPE html>
 <html lang="sq">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Llogaritësi i Pagës në Shqipëri {{ rates.year }} · Bruto në Neto{% endblock %}</title>
-  <meta name="description" content="{% block description %}Llogarit pagën neto nga bruto në Shqipëri: sigurimet shoqërore, shëndetësore dhe tatimi mbi të ardhurat, sipas normave të {{ rates.year }}.{% endblock %}">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ page_description }}">
+  <link rel="canonical" href="{{ canonical_url }}">
+  <link rel="icon" href="{% static 'calculator/favicon.ico' %}" sizes="48x48">
+  <link rel="icon" href="{% static 'calculator/favicon.svg' %}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{% static 'calculator/apple-touch-icon.png' %}">
+  <meta name="theme-color" content="#0b3d2e">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Llogaritësi i Pagës">
+  <meta property="og:locale" content="sq_AL">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ page_description }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta property="og:image" content="{{ og_image_url }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Llogaritësi i Pagës · Shqipëri · bruto në neto">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ page_title }}">
+  <meta name="twitter:description" content="{{ page_description }}">
+  <meta name="twitter:image" content="{{ og_image_url }}">
   {% block head %}{% endblock %}
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1c1e21; }
