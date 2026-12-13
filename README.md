@@ -1,36 +1,131 @@
-# Albanian Salary Calculator · 2026
+# Llogaritësi i Pagës · Albanian Salary Calculator
 
-**Live demo:** https://llogaritpagen.onrender.com
+**Live:** https://llogaritpagen.onrender.com
 
-A Django web application that calculates net salary from gross (and gross from net) in Albania: social security, health insurance, personal income tax and the total cost to the employer.
+A Django web application that helps employees in Albania understand their salary: what they take home, whether their payslip is correct, and what they lose when part of their salary is paid in cash without being declared.
+
+## The problem
+
+Many workers in Albania do not know how their net salary is calculated, cannot tell whether the contributions and tax on their payslip are correct, and are often paid partly "in hand" (undeclared). Most do not realise that undeclared salary means lower pension, maternity and sick-leave benefits later. The official rules are spread across laws and instructions that are hard to read. This project turns them into a free, simple tool in Albanian.
 
 ## Features
-- Gross → net and net → gross calculation
-- Full salary breakdown in a table and a chart
-- Total employer cost
-- Rates are separated from the formula (`calculator/payroll.py`), so they can be updated easily each year
 
-## 2026 Rates
-- Social security: 9.5% employee, 15% employer, up to a ceiling of 186,416 ALL per month
-- Health insurance: 1.7% each, no ceiling
-- Minimum wage: 50,000 ALL
-- Income tax: 0 up to 50,000 ALL; above that, 13% on (salary − 30,000) up to 200,000; 23% above 200,000
+- **Gross → net and net → gross calculator** with a full breakdown (social and health insurance, income tax), total employer cost and a chart.
+- **"A është e saktë paga ime?" (payslip checker)**
+  - Compares the contributions and tax on a payslip with the law and highlights every difference in lekë.
+  - If the salary actually received (including cash) is higher than the declared one, explains in plain Albanian what the worker loses: pension, maternity and sick-leave benefits, and eligibility for unemployment benefit.
+  - Gives a clearly labelled, simplified **estimate** of the monthly pension difference after 10, 20 and 30 years.
+  - Links to official next steps: e-Albania contribution record, the State Labour Inspectorate and the Social Insurance Institute (ISSH).
+  - Nothing entered on this page is stored. Data is sent by POST and responses are `no-store`.
+- **Email reminders with double opt-in**
+  - A reminder before the **31 March** deadline for the annual personal income declaration.
+  - An email with the subscriber's recalculated net salary when a new year's rates are added.
+  - Every email has an unsubscribe link, plus a one-click `List-Unsubscribe` header. Unsubscribing deletes the record.
+  - Only the email address, optional salary, confirmed flag and dates are stored.
+- **Rates editable in the Django admin:** one `TaxYear` row per year, no code change needed when the law changes.
+- **SEO:** favicon, Open Graph and Twitter cards with a share image, canonical URLs, `robots.txt` and `sitemap.xml`.
 
-> Results are informative only and based on 2026 rates. For official decisions, consult an accountant or the General Directorate of Taxation.
+## How the calculation works (2026)
 
-## Tech Stack
-Python, Django, Chart.js, deployed on Render
+Legal basis: Law 29/2023 "Për tatimin mbi të ardhurat" (art. 22 and 24) and Law 7703/1993 "Për sigurimet shoqërore".
 
-## Installation
+| Item | Employee | Employer | Base |
+|---|---|---|---|
+| Social insurance | 9.5% | 15% | gross, capped at 186,416 ALL/month |
+| Health insurance | 1.7% | 1.7% | full gross, no cap |
+
+The minimum wage is 50,000 ALL/month.
+
+**Monthly income tax (TAP).** A deduction depending on gross salary is subtracted first. The remaining base is taxed at 13% up to 170,000 ALL/month (2,040,000 ALL/year) and 23% above.
+
+| Gross salary / month | Deduction | Tax |
+|---|---|---|
+| up to 50,000 | the whole amount | 0 |
+| 50,001 – 60,000 | 35,000 | 13% × (gross − 35,000) |
+| 60,001 – 200,000 | 30,000 | 13% × (gross − 30,000) |
+| above 200,000 | 30,000 | 22,100 + 23% × (gross − 200,000) |
+
+`net = gross − social − health − tax`.
+
+**Net → gross.** Net salary drops slightly at 50,001 and 60,001, where the deduction changes. The inverse calculation therefore does a binary search inside each band where net grows steadily, and returns the lowest gross that gives the requested net.
+
+**Pension estimate.** The old-age pension is a base amount plus **1% × years of insurance × average insured wage** (Law 7703/1993, art. 32). The base amount does not depend on salary. The monthly difference caused by undeclared pay is therefore estimated as `1% × years × (real gross − declared gross)`, both capped at the contribution ceiling. This is a simplified estimate in today's money. It ignores indexation, retirement-age rules and minimum pension. Official figures come only from [ISSH](https://www.issh.gov.al/).
+
+**Annual declaration.** It is due by 31 March of the following year (Law 29/2023, art. 61). Employees must file if their annual income exceeds 1,200,000 ALL, if they work for more than one employer, or if they have more than 50,000 ALL of other income not taxed at source.
+
+> Results are for information only. For official decisions consult an accountant, the General Directorate of Taxation or ISSH.
+
+## Tech stack
+
+- Python 3, Django 6
+- SQLite locally, PostgreSQL in production (via `DATABASE_URL`)
+- WhiteNoise for static files, Gunicorn
+- Chart.js
+- SMTP email (any provider)
+- Deployed on Render, with the daily job triggered by cron-job.org
+
+## Project structure
+
+```
+calculator/
+  payroll.py        # pure salary formulas (gross→net, net→gross)
+  checker.py        # payslip checker and benefit/pension estimates
+  emails.py         # double opt-in, reminders, rate-change emails
+  models.py         # TaxYear (rates per year), Subscriber
+  management/commands/send_due_emails.py
+  templates/calculator/ ...
+config/             # Django settings and URLs
+```
+
+## Setup
+
 ```bash
 git clone https://github.com/RenatoCaushi/paga.git
 cd paga
-python -m venv myEnv
-myEnv\Scripts\activate        # Windows
+python -m venv MyEnv
+MyEnv\Scripts\activate          # Windows  (source MyEnv/bin/activate on Linux/macOS)
 pip install -r requirements.txt
+python manage.py migrate        # creates the tables and the 2026 rates row
+python manage.py createsuperuser
 python manage.py runserver
 ```
-After `runserver`, open in your browser: http://127.0.0.1:8000/
+
+Open http://127.0.0.1:8000/. Rates are at http://127.0.0.1:8000/admin/. Without `EMAIL_HOST`, emails are printed to the console.
+
+Run the tests:
+
+```bash
+python manage.py test
+```
+
+Send due emails manually:
+
+```bash
+python manage.py send_due_emails
+```
+
+### Production (Render)
+
+- **Build command:** `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`
+- **Start command:** `gunicorn config.wsgi`
+- **Daily job:** cron-job.org calls `GET https://<your-site>/cron/send-emails/` once a day with the header `X-Sync-Token: <SYNC_TOKEN>` (or `?token=<SYNC_TOKEN>`).
+
+## Environment variables
+
+| Name | Purpose |
+|---|---|
+| `SECRET_KEY` | Django secret key |
+| `DEBUG` | `False` in production |
+| `DATABASE_URL` | PostgreSQL connection URL; SQLite is used when unset |
+| `SITE_URL` | Public base URL, used in emails, canonical and Open Graph tags |
+| `SYNC_TOKEN` | Secret for the daily `/cron/send-emails/` endpoint |
+| `EMAIL_HOST` | SMTP server; when unset, emails go to the console |
+| `EMAIL_PORT` | SMTP port (default 587) |
+| `EMAIL_HOST_USER` | SMTP username |
+| `EMAIL_HOST_PASSWORD` | SMTP password or API key |
+| `EMAIL_USE_TLS` | `True` / `False` (default `True`) |
+| `DEFAULT_FROM_EMAIL` | Sender, e.g. `Llogaritësi i Pagës <noreply@your-domain>` |
 
 ## Author
-Renato Çaushi
+
+**Renato Çaushi**: DTI Full Stack Python Software Developer program, 2026.
