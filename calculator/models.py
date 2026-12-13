@@ -159,3 +159,43 @@ class NoticeYear(models.Model):
     def as_rules(self):
         return {f.name: getattr(self, f.name) for f in self._meta.fields
                 if f.name not in ("id", "created_at")}
+
+
+class MaternityYear(models.Model):
+    """Leja e lindjes dhe pagesa e barrëlindjes (një rresht për vit, në admin).
+
+    Burimi: Ligji 7703/1993 "Për sigurimet shoqërore", nenet 27 dhe 29; VKM 77/2015, kreu VII;
+    Kodi i Punës, nenet 104 dhe 105. Paga minimale dhe paga maksimale merren nga TaxYear.
+    """
+
+    year = models.PositiveIntegerField("Viti", unique=True)
+    total_days_single = models.PositiveIntegerField("Kohëzgjatja: një fëmijë (ditë)", default=365)
+    total_days_multiple = models.PositiveIntegerField("Kohëzgjatja: binjakë ose më shumë (ditë)", default=390)
+    before_days_single = models.PositiveIntegerField("Të paktën para lindjes: një fëmijë (ditë)", default=35)
+    before_days_multiple = models.PositiveIntegerField("Të paktën para lindjes: binjakë ose më shumë (ditë)", default=60)
+    after_min_days = models.PositiveIntegerField("Ndalim pune pas lindjes (ditë)", default=63)
+    high_after_days = models.PositiveIntegerField("Ditë pas lindjes me normën e lartë", default=150)
+    high_pct = models.DecimalField("Norma e lartë", max_digits=5, decimal_places=4, default=Decimal("0.80"))
+    low_pct = models.DecimalField("Norma pas saj", max_digits=5, decimal_places=4, default=Decimal("0.50"))
+    insured_months_required = models.PositiveIntegerField("Muaj sigurimi të nevojshëm", default=12)
+    previous_child_months = models.PositiveIntegerField(
+        "Përjashtim: fëmija lind brenda (muaj) nga i mëparshmi", default=24)
+    grant_pct = models.DecimalField("Shpërblimi për lindje (pjesë e pagës minimale)", max_digits=5,
+                                    decimal_places=4, default=Decimal("0.50"))
+    days_divisor = models.PositiveIntegerField(
+        "Pjesëtuesi për mesataren ditore", default=365,
+        help_text="Mesatarja ditore = baza neto e 12 muajve / kjo vlerë. ISSH nuk e publikon metodën.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-year"]
+        verbose_name = "Leja e lindjes"
+        verbose_name_plural = "Leja e lindjes"
+
+    def __str__(self):
+        return f"Leja e lindjes {self.year}"
+
+    def as_rules(self):
+        return {f.name: (v if isinstance(v, int) else float(v))
+                for f in self._meta.fields if f.name not in ("id", "created_at")
+                for v in [getattr(self, f.name)]}

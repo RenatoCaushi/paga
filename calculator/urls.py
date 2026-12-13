@@ -9,6 +9,7 @@ urlpatterns = [
     path("abonohu/cregjistrohu/<str:token>/", views.unsubscribe, name="unsubscribe"),
     path("ore-shtese-dhe-festa/", views.overtime, name="overtime"),
     path("njoftimi-dhe-demshperblimi/", views.notice, name="notice"),
+    path("leja-e-lindjes/", views.maternity, name="maternity"),
     path("privatesia/", views.privacy, name="privacy"),
     path("cron/send-emails/", views.cron_send_emails, name="cron_send_emails"),
 ]

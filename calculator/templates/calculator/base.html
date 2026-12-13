@@ -62,6 +62,7 @@
     form.stack label { display: block; margin: 10px 0 4px; }
     form.stack label.check, .radios label { display: inline-flex; gap: 6px; align-items: center; margin-right: 14px; }
     form.stack input[type=text] { width: 100%; min-width: 0; }
+    form.stack select { padding: 10px; font-size: 16px; border: 1px solid #ccd0d5; border-radius: 6px; background: #fff; }
     .hint { display: block; font-size: 12px; color: #666; margin-top: 3px; }
     .based-on { font-size: 13px; color: #555; line-height: 1.5; padding: 0 4px; }
     .based-on a { color: #0b3d2e; }
@@ -77,6 +78,7 @@
     <a href="{% url 'payslip' %}" {% if request.resolver_match.url_name == 'payslip' %}class="active"{% endif %}>A është e saktë paga ime?</a>
     <a href="{% url 'overtime' %}" {% if request.resolver_match.url_name == 'overtime' %}class="active"{% endif %}>Orë shtesë dhe festa</a>
     <a href="{% url 'notice' %}" {% if request.resolver_match.url_name == 'notice' %}class="active"{% endif %}>Njoftimi dhe dëmshpërblimi</a>
+    <a href="{% url 'maternity' %}" {% if request.resolver_match.url_name == 'maternity' %}class="active"{% endif %}>Leja e lindjes</a>
     {% block extra_nav %}{% endblock %}
   </nav>
 

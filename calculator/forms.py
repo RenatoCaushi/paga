@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 from django import forms
 
 from .payroll import MAX_GROSS
@@ -140,4 +142,37 @@ class NoticeForm(forms.Form):
             self.add_error("contract_end", "Data e përfundimit duhet të jetë pas fillimit.")
         if data.get("monthly") is not None and data["monthly"] <= 0:
             self.add_error("monthly", "Shkruaj pagën.")
+        return data
+
+
+class MaternityForm(forms.Form):
+    birth_date = forms.DateField(label="Data e lindjes (e pritshme ose e ndodhur)", widget=DateInput)
+    children = forms.TypedChoiceField(label="Numri i fëmijëve", coerce=int, initial=1,
+                                      choices=[(1, "1"), (2, "2 (binjakë)"), (3, "3"), (4, "4")])
+    avg_gross = AmountField(label="Paga mesatare mujore bruto në 12 muajt e fundit (lekë)")
+    paid_months = forms.TypedChoiceField(
+        label="Sa muaj me pagë dhe sigurime ke në 12 muajt e fundit?", coerce=int, initial=12,
+        choices=[(m, str(m)) for m in range(12, -1, -1)],
+        help_text="Muajt pa kontribute plotësohen me pagën minimale, nëse ke të paktën 1 muaj sigurim gjatë shtatzënisë.")
+    leave_start = forms.DateField(
+        required=False, widget=DateInput, label="Data e fillimit të lejes (opsionale)",
+        help_text="Lëre bosh: leja fillon me minimumin ligjor para lindjes.")
+    insured_12 = forms.BooleanField(required=False, initial=True, label="Kam të paktën 12 muaj të siguruar")
+    recent_child = forms.BooleanField(required=False,
+                                      label="Fëmija lind brenda 24 muajve nga lindja e fëmijës së mëparshëm")
+
+    def clean(self):
+        data = super().clean()
+        birth = data.get("birth_date")
+        today = date.today()
+        if birth and not (today - timedelta(days=730) <= birth <= today + timedelta(days=366)):
+            self.add_error("birth_date", "Kontrollo datën e lindjes.")
+        if data.get("avg_gross") is not None and data["avg_gross"] <= 0:
+            self.add_error("avg_gross", "Shkruaj pagën.")
+        start = data.get("leave_start")
+        if birth and start:
+            if start >= birth:
+                self.add_error("leave_start", "Leja fillon para lindjes.")
+            elif (birth - start).days > 200:
+                self.add_error("leave_start", "Kontrollo datën e fillimit të lejes.")
         return data

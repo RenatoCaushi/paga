@@ -1,0 +1,111 @@
+{% extends "calculator/base.html" %}
+{% load humanize %}
+
+{% block tagline %}Sa merr gjatë lejes së lindjes dhe kur fillon e mbaron leja{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2 style="margin-top:0">Leja e lindjes</h2>
+    <p class="note">Shkruaj datën e lindjes dhe pagën bruto. <b>Asnjë shifër nuk ruhet.</b></p>
+    <form method="post" novalidate class="stack">
+      {% csrf_token %}
+      <fieldset>
+        <legend>Lindja</legend>
+        <label for="{{ form.birth_date.id_for_label }}">{{ form.birth_date.label }}</label>{{ form.birth_date }}{{ form.birth_date.errors }}
+        <label for="{{ form.children.id_for_label }}">{{ form.children.label }}</label>{{ form.children }}{{ form.children.errors }}
+        <label for="{{ form.leave_start.id_for_label }}">{{ form.leave_start.label }}</label>{{ form.leave_start }}
+        <span class="hint">{{ form.leave_start.help_text }}</span>{{ form.leave_start.errors }}
+      </fieldset>
+
+      <fieldset>
+        <legend>Paga dhe sigurimet</legend>
+        <label for="{{ form.avg_gross.id_for_label }}">{{ form.avg_gross.label }}</label>{{ form.avg_gross }}{{ form.avg_gross.errors }}
+        <label for="{{ form.paid_months.id_for_label }}">{{ form.paid_months.label }}</label>{{ form.paid_months }}
+        <span class="hint">{{ form.paid_months.help_text }}</span>{{ form.paid_months.errors }}
+        <label class="check">{{ form.insured_12 }} {{ form.insured_12.label }}</label>
+        <label class="check">{{ form.recent_child }} {{ form.recent_child.label }}</label>
+      </fieldset>
+
+      <button type="submit">Llogarit</button>
+    </form>
+  </div>
+
+  {% if result %}
+  <div class="card">
+    {% if not result.eligible %}
+      <p class="bad">Për pagesën e barrëlindjes duhen të paktën {{ rules.insured_months_required }} muaj sigurim
+        (Ligji 7703, neni 27). Shifrat më poshtë tregojnë sa do të ishte pagesa nëse i plotëson kushtet.</p>
+    {% elif result.recent_child %}
+      <p>Fëmija lind brenda {{ rules.previous_child_months }} muajve nga fëmija i mëparshëm, prandaj nuk kërkohen sërish {{ rules.insured_months_required }} muaj sigurim (neni 27).</p>
+    {% endif %}
+
+    <h3>Pagesa gjatë lejes</h3>
+    <div class="net">{{ result.total|intcomma }} lekë</div>
+    <p>për {{ result.total_days }} ditë leje{% if result.multiple %} (lindje e shumëfishtë){% endif %}.</p>
+    <table>
+      <tr><td>{{ result.high.pct }}% · {{ result.high.days }} ditë ({{ result.before_days }} para lindjes + {{ rules.high_after_days }} pas saj, deri më {{ result.timeline.high_end|date:"d.m.Y" }})<br>
+        <span class="note">{{ result.high.daily|floatformat:2|intcomma }} lekë në ditë · rreth {{ result.high.monthly|intcomma }} lekë në muaj</span></td>
+        <td class="num">{{ result.high.total|intcomma }}</td></tr>
+      {% if result.low.days %}
+      <tr><td>{{ result.low.pct }}% · {{ result.low.days }} ditë (deri më {{ result.timeline.end|date:"d.m.Y" }})<br>
+        <span class="note">{{ result.low.daily|floatformat:2|intcomma }} lekë në ditë · rreth {{ result.low.monthly|intcomma }} lekë në muaj</span></td>
+        <td class="num">{{ result.low.total|intcomma }}</td></tr>
+      {% endif %}
+      <tr class="total"><td>Gjithsej gjatë lejes</td><td class="num">{{ result.total|intcomma }}</td></tr>
+    </table>
+
+    <h3>Shpërblimi për lindje</h3>
+    <p><b>{{ result.grant|intcomma }} lekë</b>, një herë{% if result.children > 1 %} ({{ result.grant_each|intcomma }} lekë × {{ result.children }} fëmijë){% endif %}:
+      {% widthratio rules.grant_pct 1 100 %}% e pagës minimale për çdo fëmijë (neni 29).
+      Paguhet nëse njëri prind ka paguar sigurime për një vit para lindjes; nëna ka përparësi.
+      Kërkohet edhe online në e-Albania.</p>
+
+    <h3>Datat e lejes</h3>
+    <table>
+      <tr><td>Fillimi i lejes ({{ result.before_days }} ditë para lindjes; minimumi {{ result.min_before }})</td><td class="num">{{ result.timeline.start|date:"d.m.Y" }}</td></tr>
+      <tr><td>Lindja</td><td class="num">{{ result.timeline.birth|date:"d.m.Y" }}</td></tr>
+      <tr><td>Mbaron ndalimi i punës ({{ rules.after_min_days }} ditë pas lindjes, Kodi i Punës neni 104)</td><td class="num">{{ result.timeline.mandatory_end|date:"d.m.Y" }}</td></tr>
+      <tr><td>Mbaron pagesa {{ result.high.pct }}%</td><td class="num">{{ result.timeline.high_end|date:"d.m.Y" }}</td></tr>
+      <tr><td>Mbaron leja</td><td class="num">{{ result.timeline.end|date:"d.m.Y" }}</td></tr>
+    </table>
+
+    <h3>Si u llogarit</h3>
+    <table>
+      <tr><td>Paga bruto e marrë parasysh{% if result.base.is_capped %} (kufizuar te paga maksimale për sigurime){% endif %}</td><td class="num">{{ result.base.capped_gross|intcomma }}</td></tr>
+      <tr><td>Paga neto mujore (pas tatimit dhe sigurimeve të punëmarrësit)</td><td class="num">{{ result.base.net_month|intcomma }}</td></tr>
+      {% if result.base.filled_months %}
+      <tr><td>{{ result.base.filled_months }} muaj pa kontribute, plotësuar me neto të pagës minimale</td><td class="num">{{ result.base.min_net_month|intcomma }}</td></tr>
+      {% endif %}
+      <tr><td>Baza neto e 12 muajve</td><td class="num">{{ result.base.annual|intcomma }}</td></tr>
+      <tr class="total"><td>Mesatarja ditore (÷ {{ rules.days_divisor }})</td><td class="num">{{ result.daily|floatformat:2|intcomma }}</td></tr>
+    </table>
+    <p class="note"><b>Shënim:</b> ISSH nuk e publikon si nxirret mesatarja ditore nga baza e 12 muajve. Këtu pjesëtohet me {{ rules.days_divisor }} ditë kalendarike,
+      sepse leja numërohet në ditë kalendarike. Shuma e saktë del në vendimin e ISSH-së; pagesa llogaritet nga punëdhënësi dhe ISSH e kalon çdo muaj në llogarinë tënde bankare.</p>
+
+    <h3>Mirë ta dish</h3>
+    <ul class="note">
+      <li><b>Kthimi në punë pas {{ rules.after_min_days }} ditëve:</b> Nëse kthehesh në punë, pyet ISSH-në si ndikon kjo te pagesa.
+        Deri sa fëmija të mbushë 1 vjeç, në marrëveshje me punëdhënësin ke të drejtë për 2 orë pushim të paguar në ditë për ushqyerjen e fëmijës,
+        ose për 2 orë më pak punë në ditë me të njëjtën pagë (Kodi i Punës, neni 105).</li>
+      <li><b>Babai:</b> pas {{ rules.after_min_days }} ditëve pas lindjes, babai i siguruar ka të drejtën e lejes për kujdesin ndaj fëmijës,
+        nëse nëna nuk e përdor ose nuk i plotëson kushtet (Ligji 7703, neni 27/7).</li>
+      <li><b>Të vetëpunësuarat në bujqësi:</b> marrin një shumë fikse të caktuar me VKM 77/2015 – kontrollo shumën aktuale te
+        <a href="https://www.issh.gov.al/barrelindja/" target="_blank" rel="noopener">ISSH</a>.</li>
+      <li><b>Birësimi</b> ka rregulla të veçanta (neni 27) dhe nuk llogaritet këtu.</li>
+    </ul>
+  </div>
+  {% endif %}
+
+  <div class="card note">
+    <b>Rregullat ({{ rules.year }}):</b> {{ rules.total_days_single }} ditë leje ({{ rules.total_days_multiple }} për binjakë ose më shumë),
+    të paktën {{ rules.before_days_single }} ({{ rules.before_days_multiple }}) ditë para lindjes dhe {{ rules.after_min_days }} pas saj.
+    {% widthratio rules.high_pct 1 100 %}% e mesatares ditore neto për ditët para lindjes dhe {{ rules.high_after_days }} ditët e para pas lindjes,
+    pastaj {% widthratio rules.low_pct 1 100 %}%. Paga bruto merret deri në {{ rates.social_cap|intcomma }} lekë në muaj.
+    Rezultati është informativ, jo vendim i ISSH-së.
+  </div>
+
+  <p class="based-on"><b>Bazuar në:</b>
+    <a href="https://www.issh.gov.al/wp-content/uploads/2023/09/LIGJ-Nr.-7703-date-11.05.1993_i-perditesuar_2023.pdf" target="_blank" rel="noopener">Ligji 7703/1993 “Për sigurimet shoqërore”</a>, nenet 27 dhe 29 ·
+    VKM 77/2015, kreu VII dhe IX (<a href="https://www.issh.gov.al/barrelindja/" target="_blank" rel="noopener">ISSH – Barrëlindja</a>) ·
+    <a href="https://gjykata.gov.al/media/5175/020208_kodi_punes_4685.pdf" target="_blank" rel="noopener">Kodi i Punës</a>, nenet 104 dhe 105.</p>
+{% endblock %}

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import LaborYear, NoticeYear, Subscriber, TaxYear
+from .models import LaborYear, MaternityYear, NoticeYear, Subscriber, TaxYear
 
 
 @admin.register(TaxYear)
@@ -56,4 +56,19 @@ class NoticeYearAdmin(admin.ModelAdmin):
             "severance_min_years", "severance_days_per_year", "days_per_month")}),
         ("Dëmshpërblime", {"fields": (
             "procedure_penalty_months", "unjust_max_months", "walkout_liability_weeks", "lawsuit_days")}),
+    )
+
+
+@admin.register(MaternityYear)
+class MaternityYearAdmin(admin.ModelAdmin):
+    list_display = ("year", "total_days_single", "high_after_days", "high_pct", "low_pct",
+                    "grant_pct", "days_divisor")
+    fieldsets = (
+        (None, {"fields": ("year",)}),
+        ("Kohëzgjatja (Ligji 7703, neni 27; Kodi i Punës, neni 104)", {"fields": (
+            "total_days_single", "total_days_multiple", "before_days_single", "before_days_multiple",
+            "after_min_days")}),
+        ("Pagesa (si thyesë: 0.80 = 80%)", {"fields": ("high_after_days", "high_pct", "low_pct", "days_divisor")}),
+        ("Kushtet dhe shpërblimi për lindje (nenet 27 dhe 29)", {"fields": (
+            "insured_months_required", "previous_child_months", "grant_pct")}),
     )

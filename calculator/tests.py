@@ -13,7 +13,8 @@ from django.utils import timezone
 from .checker import check_payslip
 from .emails import make_token, send_due_emails
 from .labor import DEFAULT_LABOR, net_effect, overtime_pay, warnings_for
-from .models import LaborYear, NoticeYear, Subscriber, TaxYear
+from .maternity import DEFAULT_MATERNITY, calculate as calculate_maternity
+from .models import LaborYear, MaternityYear, NoticeYear, Subscriber, TaxYear
 from .notice import DEFAULT_NOTICE, calculate as calculate_notice
 from .payroll import DEFAULT_RATES, get_rates, gross_to_net, income_tax, min_net, net_to_gross
 
@@ -660,3 +661,114 @@ class NoticeViewTests(TestCase):
         self.assertIn("notice_date", errors)
         self.assertIn("monthly", errors)
         self.assertIsNone(resp.context["result"])
+
+
+class MaternityCalcTests(TestCase):
+    birth = date(2027, 3, 1)
+
+    def calc(self, **kw):
+        args = {"birth_date": self.birth, "children": 1, "avg_gross": 80_000, "paid_months": 12,
+                "r": DEFAULT_MATERNITY, "rates": DEFAULT_RATES, **kw}
+        return calculate_maternity(**args)
+
+    def test_single_child_80k(self):
+        r = self.calc()
+        self.assertEqual(r["base"]["net_month"], 64_540)
+        self.assertEqual(r["base"]["annual"], 774_480)
+        self.assertEqual(r["daily"], 2121.86)
+        self.assertEqual((r["high"]["days"], r["low"]["days"]), (185, 180))
+        self.assertEqual(r["high"]["total"], 314_036)
+        self.assertEqual(r["low"]["total"], 190_968)
+        self.assertEqual(r["total"], 505_004)
+        self.assertEqual((r["high"]["monthly"], r["low"]["monthly"]), (51_632, 32_270))
+        self.assertEqual(r["grant"], 25_000)
+
+    def test_timeline(self):
+        t = self.calc()["timeline"]
+        self.assertEqual(t["start"], date(2027, 1, 25))           # 35 ditë para lindjes
+        self.assertEqual(t["mandatory_end"], date(2027, 5, 2))    # dita e 63-të pas lindjes
+        self.assertEqual(t["high_end"], date(2027, 7, 28))        # dita e 150-të pas lindjes
+        self.assertEqual(t["end"], date(2028, 1, 24))             # dita e 365-të e lejes
+        self.assertEqual((t["end"] - t["start"]).days + 1, 365)
+
+    def test_twins(self):
+        r = self.calc(children=2)
+        self.assertEqual((r["total_days"], r["before_days"]), (390, 60))
+        self.assertEqual((r["high"]["days"], r["low"]["days"]), (210, 180))
+        self.assertEqual(r["grant"], 50_000)
+        self.assertEqual(r["timeline"]["start"], self.birth - timedelta(days=60))
+
+    def test_earlier_leave_start_extends_80_percent_part(self):
+        r = self.calc(leave_start=self.birth - timedelta(days=45))
+        self.assertEqual((r["before_days"], r["high"]["days"], r["low"]["days"]), (45, 195, 170))
+        # Më pak se minimumi nuk pranohet: mbetet 35.
+        self.assertEqual(self.calc(leave_start=self.birth - timedelta(days=20))["before_days"], 35)
+
+    def test_cap_at_max_insurable_wage(self):
+        r = self.calc(avg_gross=300_000)
+        self.assertTrue(r["base"]["is_capped"])
+        self.assertEqual(r["base"]["capped_gross"], 186_416)
+        self.assertEqual(r["base"]["net_month"], gross_to_net(186_416, DEFAULT_RATES)["net"])
+
+    def test_missing_months_filled_with_minimum_wage(self):
+        r = self.calc(paid_months=6)
+        self.assertEqual(r["base"]["min_net_month"], 44_400)
+        self.assertEqual(r["base"]["annual"], 64_540 * 6 + 44_400 * 6)
+
+    def test_eligibility(self):
+        self.assertFalse(self.calc(insured_12=False)["eligible"])
+        r = self.calc(insured_12=False, recent_child=True)
+        self.assertTrue(r["eligible"])
+        self.assertTrue(r["recent_child"])
+
+
+class MaternityViewTests(TestCase):
+    url = reverse_lazy("maternity")
+
+    def data(self, **kw):
+        birth = timezone.localdate() + timedelta(days=60)
+        return {"birth_date": birth.isoformat(), "children": "1", "avg_gross": "80,000",
+                "paid_months": "12", "insured_12": "on", **kw}
+
+    def test_get(self):
+        resp = self.client.get(self.url)
+        self.assertContains(resp, "<title>Leja e lindjes · Llogaritësi i Pagës · Shqipëri</title>")
+        self.assertContains(resp, 'class="active">Leja e lindjes</a>')
+        self.assertContains(resp, "Bazuar në:")
+        self.assertContains(resp, 'type="date"')
+        self.assertContains(self.client.get("/sitemap.xml"), "/leja-e-lindjes/</loc>")
+
+    def test_post_shows_result_notes_and_stores_nothing(self):
+        counts = lambda: (TaxYear.objects.count(), MaternityYear.objects.count(), Subscriber.objects.count())
+        before = counts()
+        resp = self.client.post(self.url, self.data())
+        self.assertEqual(resp.context["result"]["total"], 505_004)
+        self.assertContains(resp, "505,004 lekë")
+        self.assertContains(resp, "25,000 lekë")
+        self.assertContains(resp, "Nëse kthehesh në punë, pyet ISSH-në si ndikon kjo te pagesa")
+        self.assertContains(resp, "2 orë pushim të paguar në ditë")
+        self.assertContains(resp, "shumë fikse të caktuar me VKM 77/2015")
+        self.assertNotContains(resp, "8,652")
+        self.assertContains(resp, "ISSH nuk e publikon")
+        self.assertIn("no-store", resp["Cache-Control"])
+        self.assertEqual(counts(), before)
+
+    def test_not_eligible_warning(self):
+        resp = self.client.post(self.url, self.data(insured_12=""))
+        self.assertContains(resp, "duhen të paktën 12 muaj sigurim")
+
+    def test_admin_values_are_used(self):
+        MaternityYear.objects.filter(year=2026).update(days_divisor=360, high_pct=Decimal("0.90"))
+        resp = self.client.post(self.url, self.data())
+        self.assertEqual(resp.context["result"]["daily"], round(774_480 / 360, 2))
+        self.assertEqual(resp.context["result"]["high"]["pct"], 90)
+
+    def test_validation(self):
+        birth = timezone.localdate() + timedelta(days=60)
+        resp = self.client.post(self.url, self.data(avg_gross="", leave_start=(birth + timedelta(days=1)).isoformat()))
+        errors = resp.context["form"].errors
+        self.assertIn("avg_gross", errors)
+        self.assertIn("leave_start", errors)
+        self.assertIsNone(resp.context["result"])
+        resp = self.client.post(self.url, self.data(birth_date="2010-01-01"))
+        self.assertIn("birth_date", resp.context["form"].errors)

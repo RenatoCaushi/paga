@@ -11,8 +11,9 @@ from django.views.decorators.csrf import csrf_exempt
 from .checker import check_payslip
 from .context_processors import page_title
 from .emails import RESEND_AFTER, read_token, send_confirmation, send_due_emails
-from .forms import NoticeForm, OvertimeForm, PayslipForm, SubscribeForm
+from .forms import MaternityForm, NoticeForm, OvertimeForm, PayslipForm, SubscribeForm
 from .labor import get_labor_rules, net_effect, overtime_pay, warnings_for
+from .maternity import calculate as calculate_maternity, get_maternity_rules
 from .notice import calculate as calculate_notice, get_notice_rules
 from .models import Subscriber
 from .payroll import MAX_GROSS, get_rates, gross_to_net, min_net, net_to_gross
@@ -260,6 +261,32 @@ def notice(request):
         "page_title": page_title("Njoftimi dhe dëmshpërblimi"),
         "page_description": "Sa është afati i njoftimit dhe shpërblimi për vjetërsi kur largohesh nga puna "
                             "në Shqipëri, sipas Kodit të Punës. Llogaritje falas, pa regjistrim.",
+    })
+    add_never_cache_headers(response)
+    return response
+
+
+def maternity(request):
+    """Leja e lindjes. POST, asgjë nuk ruhet."""
+    rates = get_rates()
+    rules = get_maternity_rules()
+    result = None
+    form = MaternityForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        result = calculate_maternity(
+            birth_date=d["birth_date"], children=d["children"], avg_gross=d["avg_gross"],
+            paid_months=d["paid_months"], leave_start=d["leave_start"], insured_12=d["insured_12"],
+            recent_child=d["recent_child"], r=rules, rates=rates,
+        )
+    response = render(request, "calculator/maternity.html", {
+        "form": form,
+        "result": result,
+        "rules": rules,
+        "rates": rates,
+        "page_title": page_title("Leja e lindjes"),
+        "page_description": "Sa merr gjatë lejes së lindjes në Shqipëri: 80% dhe 50% e pagës neto mesatare, "
+                            "datat e lejes dhe shpërblimi për lindje. Llogaritje falas, pa regjistrim.",
     })
     add_never_cache_headers(response)
     return response
