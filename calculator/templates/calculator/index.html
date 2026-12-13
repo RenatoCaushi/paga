@@ -79,9 +79,13 @@
     {% endif %}
 
     <div class="card note">
-      <b>Si llogaritet:</b> Neto = Bruto − sigurime shoqërore (9.5%, deri në 186,416 lekë) − sigurime shëndetësore (1.7%, pa tavan) − tatimi mbi të ardhurat.
-      Paga minimale për 2026 është {{ min_wage|intcomma }} lekë.<br>
-      <b>Kujdes:</b> Rezultati është vetëm informativ dhe bazohet në normat e 2026. Për vendime zyrtare, konsultohu me një kontabilist ose me Drejtorinë e Përgjithshme të Tatimeve.
+      <b>Si llogaritet:</b> Neto = Bruto − sigurime shoqërore (9.5%, deri në {{ rates.social_cap|intcomma }} lekë) − sigurime shëndetësore (1.7%, pa tavan) − tatimi mbi të ardhurat.
+      Paga minimale për {{ rates.year }} është {{ min_wage|intcomma }} lekë.<br>
+      <b>Tatimi mujor</b> (Ligji 29/2023, nenet 22 dhe 24): deri në {{ rates.tax_free_up_to|intcomma }} lekë bruto nuk ka tatim;
+      nga {{ rates.tax_free_up_to|add:1|intcomma }} deri në {{ rates.mid_band_up_to|intcomma }} zbriten {{ rates.deduction_mid|intcomma }} lekë;
+      mbi {{ rates.mid_band_up_to|intcomma }} zbriten {{ rates.deduction_high|intcomma }} lekë.
+      Mbi bazën që mbetet: 13% deri në {{ rates.bracket_limit|intcomma }} lekë dhe 23% mbi të.<br>
+      <b>Kujdes:</b> Rezultati është vetëm informativ dhe bazohet në normat e {{ rates.year }}. Për vendime zyrtare, konsultohu me një kontabilist ose me Drejtorinë e Përgjithshme të Tatimeve.
     </div>
   </main>
 
