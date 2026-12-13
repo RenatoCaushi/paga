@@ -13,25 +13,25 @@
         <legend>Puna</legend>
         <label for="{{ form.start.id_for_label }}">{{ form.start.label }}</label>{{ form.start }}{{ form.start.errors }}
         <label for="{{ form.notice_date.id_for_label }}">{{ form.notice_date.label }}</label>{{ form.notice_date }}
-        <span class="hint">{{ form.notice_date.help_text }}</span>{{ form.notice_date.errors }}
+        <span class="hint" id="{{ form.notice_date.auto_id }}_helptext">{{ form.notice_date.help_text }}</span>{{ form.notice_date.errors }}
         <label for="{{ form.monthly.id_for_label }}">{{ form.monthly.label }}</label>{{ form.monthly }}{{ form.monthly.errors }}
-        <label>{{ form.by.label }}</label>
-        <div class="radios">{% for radio in form.by %}<label>{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
+        <span class="label" id="by_label">{{ form.by.label }}</span>
+        <div class="radios" role="radiogroup" aria-labelledby="by_label">{% for radio in form.by %}<label for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
       </fieldset>
 
       <fieldset>
         <legend>Kontrata</legend>
-        <label class="check">{{ form.fixed_term }} {{ form.fixed_term.label }}</label>
+        <label class="check" for="{{ form.fixed_term.id_for_label }}">{{ form.fixed_term }} {{ form.fixed_term.label }}</label>
         <label for="{{ form.contract_end.id_for_label }}">{{ form.contract_end.label }}</label>{{ form.contract_end }}{{ form.contract_end.errors }}
-        <label class="check">{{ form.probation }} {{ form.probation.label }}</label>
+        <label class="check" for="{{ form.probation.id_for_label }}">{{ form.probation }} {{ form.probation.label }}</label>
       </fieldset>
 
       <fieldset>
         <legend>Si ndodhi largimi (opsionale)</legend>
-        <label class="check">{{ form.notice_not_respected }} {{ form.notice_not_respected.label }}</label>
-        <label class="check">{{ form.procedure_not_followed }} {{ form.procedure_not_followed.label }}</label>
-        <label class="check">{{ form.misconduct }} {{ form.misconduct.label }}</label>
-        <label class="check">{{ form.worker_left }} {{ form.worker_left.label }}</label>
+        <label class="check" for="{{ form.notice_not_respected.id_for_label }}">{{ form.notice_not_respected }} {{ form.notice_not_respected.label }}</label>
+        <label class="check" for="{{ form.procedure_not_followed.id_for_label }}">{{ form.procedure_not_followed }} {{ form.procedure_not_followed.label }}</label>
+        <label class="check" for="{{ form.misconduct.id_for_label }}">{{ form.misconduct }} {{ form.misconduct.label }}</label>
+        <label class="check" for="{{ form.worker_left.id_for_label }}">{{ form.worker_left }} {{ form.worker_left.label }}</label>
       </fieldset>
 
       <button type="submit">Llogarit</button>

@@ -11,8 +11,8 @@
       {% csrf_token %}
       <fieldset>
         <legend>Paga</legend>
-        <div class="radios">{% for radio in form.pay_mode %}<label>{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
-        {{ form.pay }} {{ form.pay.errors }}
+        <div class="radios" role="radiogroup" aria-label="{{ form.pay_mode.label }}">{% for radio in form.pay_mode %}<label for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
+        <label for="{{ form.pay.id_for_label }}">{{ form.pay.label }}</label>{{ form.pay }} {{ form.pay.errors }}
       </fieldset>
 
       <fieldset>
@@ -31,10 +31,10 @@
       <fieldset>
         <legend>Mbrëmje dhe natë</legend>
         <label for="{{ form.evening.id_for_label }}">{{ form.evening.label }}</label>{{ form.evening }}{{ form.evening.errors }}
-        <label for="{{ form.evening_ot.id_for_label }}">{{ form.evening_ot.label }}</label>{{ form.evening_ot }}<span class="hint">{{ form.evening_ot.help_text }}</span>{{ form.evening_ot.errors }}
+        <label for="{{ form.evening_ot.id_for_label }}">{{ form.evening_ot.label }}</label>{{ form.evening_ot }}<span class="hint" id="{{ form.evening_ot.auto_id }}_helptext">{{ form.evening_ot.help_text }}</span>{{ form.evening_ot.errors }}
         <label for="{{ form.night.id_for_label }}">{{ form.night.label }}</label>{{ form.night }}{{ form.night.errors }}
-        <label for="{{ form.night_ot.id_for_label }}">{{ form.night_ot.label }}</label>{{ form.night_ot }}<span class="hint">{{ form.night_ot.help_text }}</span>{{ form.night_ot.errors }}
-        <label class="check">{{ form.combine }} {{ form.combine.label }}</label>
+        <label for="{{ form.night_ot.id_for_label }}">{{ form.night_ot.label }}</label>{{ form.night_ot }}<span class="hint" id="{{ form.night_ot.auto_id }}_helptext">{{ form.night_ot.help_text }}</span>{{ form.night_ot.errors }}
+        <label class="check" for="{{ form.combine.id_for_label }}">{{ form.combine }} {{ form.combine.label }}</label>
         <p class="note">Ligji nuk e thotë shprehimisht nëse shtesa e natës mblidhet me shtesën e orëve shtesë; kontrata jote ose kontrata kolektive mund të parashikojë ndryshe.
           Nëse e çaktivizon, për orët shtesë në mbrëmje/natë merr shtesën më të madhe, jo të dyja.</p>
       </fieldset>

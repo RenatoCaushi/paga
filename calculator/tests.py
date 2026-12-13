@@ -663,6 +663,25 @@ class NoticeViewTests(TestCase):
         self.assertIsNone(resp.context["result"])
 
 
+class FormAccessibilityTests(TestCase):
+    """Çdo fushë ka <label for=id> dhe çdo aria-describedby/aria-labelledby tregon një element që ekziston."""
+
+    pages = {"payslip": 5, "overtime": 13, "notice": 12, "maternity": 7}
+
+    def test_labels_on_every_tool_page(self):
+        import re
+        for name, count in self.pages.items():
+            with self.subTest(page=name):
+                html = self.client.get(reverse(name)).content.decode()
+                form = html[html.index("<form"):html.index("</form>")]
+                ids = re.findall(r'<(?:input|select|textarea)(?![^>]*type="(?:hidden|submit)")[^>]*\bid="([^"]+)"', form)
+                labels = set(re.findall(r'<label[^>]*\bfor="([^"]+)"', form))
+                self.assertEqual(len(ids), count)
+                self.assertEqual([i for i in ids if i not in labels], [])
+                for ref in re.findall(r'aria-(?:describedby|labelledby)="([^"]+)"', form):
+                    self.assertIn(f'id="{ref}"', form)
+
+
 class MaternityCalcTests(TestCase):
     birth = date(2027, 3, 1)
 
@@ -737,17 +756,6 @@ class MaternityViewTests(TestCase):
         self.assertContains(resp, "Bazuar në:")
         self.assertContains(resp, 'type="date"')
         self.assertContains(self.client.get("/sitemap.xml"), "/leja-e-lindjes/</loc>")
-
-    def test_every_field_has_label_and_valid_describedby(self):
-        import re
-        html = self.client.get(self.url).content.decode()
-        form = html[html.index("<form"):html.index("</form>")]
-        ids = re.findall(r'<(?:input|select|textarea)[^>]*\bid="([^"]+)"', form)
-        labels = set(re.findall(r'<label[^>]*\bfor="([^"]+)"', form))
-        self.assertEqual(len(ids), 7)
-        self.assertEqual([i for i in ids if i not in labels], [])
-        for ref in re.findall(r'aria-describedby="([^"]+)"', form):
-            self.assertIn(f'id="{ref}"', form)
 
     def test_post_shows_result_notes_and_stores_nothing(self):
         counts = lambda: (TaxYear.objects.count(), MaternityYear.objects.count(), Subscriber.objects.count())
