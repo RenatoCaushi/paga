@@ -1129,3 +1129,258 @@ class SelfEmployedViewTests(TestCase):
         self.assertIsNone(resp.context["result"])
         resp = self.client.post(self.url, {"income": "2400000", "biggest_client_pct": "120"})
         self.assertIn("biggest_client_pct", resp.context["form"].errors)
+
+
+# --- Lajme për pagat ---
+
+WP_RSS = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel><title>Test</title>
+<item>
+  <title>Rritet paga minimale &#8211; ja sa merr</title>
+  <link>https://news.example/rritet-paga</link>
+  <pubDate>Sun, 13 Dec 2026 10:00:00 +0100</pubDate>
+  <description><![CDATA[<figure><img src="https://news.example/x.jpg" /></figure><p>Qeveria vendosi t&#8217;i rrisë pagat [&#8230;]</p>
+  <p>The post <a href="https://news.example/rritet-paga">Rritet paga</a> appeared first on <a href="https://news.example">News</a>.</p>]]></description>
+  <content:encoded><![CDATA[<p>TEKSTI I PLOTE QE NUK DUHET TE SHFAQET</p>]]></content:encoded>
+</item>
+<item>
+  <title>Ndeshja e futbollit mbaroi barazim</title>
+  <link>https://news.example/futboll</link>
+  <pubDate>Sun, 13 Dec 2026 09:00:00 +0100</pubDate>
+  <description>Golat e ndeshjes. Continue reading</description>
+</item>
+<item>
+  <title>Lidhje e rrezikshme paga</title>
+  <link>javascript:alert(1)</link>
+  <pubDate>Sun, 13 Dec 2026 09:00:00 +0100</pubDate>
+  <description>x</description>
+</item>
+<item>
+  <title>Lajm i vjetër për pagat</title>
+  <link>https://news.example/vjeter</link>
+  <pubDate>Mon, 01 Jun 2026 09:00:00 +0200</pubDate>
+  <description>Shumë kohë më parë.</description>
+</item>
+</channel></rss>""".encode()
+
+OFFICIAL_RSS = """<?xml version="1.0"?><rss version="2.0"><channel>
+<item><title>Njoftim p&#xEB;r q&#xEB;ndrat e sh&#xEB;rbimit</title><link>https://gov.example/njoftim</link>
+<pubDate>Fri, 11 Dec 2026 12:00:00 +0100</pubDate><description>Orari i ri i sportelit.</description></item>
+</channel></rss>""".encode()
+
+ATOM_FEED = """<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title>
+<entry><title>Kontributet e sigurimeve n&#xEB; 2027</title>
+<link rel="alternate" href="https://atom.example/kontributet"/>
+<published>2026-12-12T08:00:00Z</published><summary>Sa paguhet.</summary></entry>
+</feed>""".encode()
+
+NEWS_NOW = timezone.make_aware(timezone.datetime(2026, 12, 13, 12, 0))
+
+
+class NewsParsingTests(TestCase):
+    def test_wordpress_rss_is_cleaned(self):
+        from .news import clean_summary, parse_feed
+        items = parse_feed(WP_RSS)
+        links = [it["link"] for it in items]
+        self.assertNotIn("javascript:alert(1)", links)          # vetëm lidhje http(s)
+        self.assertEqual(len(items), 3)
+        first = items[0]
+        self.assertEqual(first["title"], "Rritet paga minimale – ja sa merr")
+        summary = clean_summary(first["text"])
+        self.assertEqual(summary, "Qeveria vendosi t’i rrisë pagat")  # pa figurë, […] dhe "The post…"
+        self.assertNotIn("TEKSTI I PLOTE", str(items))          # content:encoded nuk përdoret
+        self.assertEqual(clean_summary(items[1]["text"]), "Golat e ndeshjes.")
+
+    def test_atom_and_entities(self):
+        from .news import parse_feed
+        it = parse_feed(ATOM_FEED)[0]
+        self.assertEqual(it["title"], "Kontributet e sigurimeve në 2027")
+        self.assertEqual(it["link"], "https://atom.example/kontributet")
+        self.assertEqual(it["published"].year, 2026)
+
+    def test_summary_trimmed_at_word(self):
+        from .news import clean_summary
+        s = clean_summary("fjalë " * 100)
+        self.assertLessEqual(len(s), 200)
+        self.assertTrue(s.endswith("fjalë…"))
+        self.assertEqual(clean_summary("&amp;#8230; teksti"), "… teksti")  # entitete të koduara dy herë
+
+    def test_hostile_xml_rejected(self):
+        from defusedxml import EntitiesForbidden
+        from .news import parse_feed
+        bomb = b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaa">]><rss><channel><item><title>&a;</title></item></channel></rss>'
+        with self.assertRaises(EntitiesForbidden):
+            parse_feed(bomb)
+
+
+class NewsKeywordTests(TestCase):
+    def m(self, text, *words):
+        from .news import compile_keywords, matches
+        return matches(text, compile_keywords(words))
+
+    def test_whole_words_only(self):
+        self.assertTrue(self.m("Rritet paga në janar", "paga"))
+        self.assertTrue(self.m("Paga, tatimi.", "paga"))
+        self.assertFalse(self.m("Pagani prezantoi makinën", "paga"))
+        self.assertFalse(self.m("Shpagimi i kredisë", "pagim"))
+        self.assertFalse(self.m("Rrogozhina", "rroga"))
+
+    def test_tap_only_uppercase_separate_word(self):
+        self.assertTrue(self.m("Ndryshon TAP nga janari", "TAP"))
+        self.assertFalse(self.m("ndryshon tap-i", "TAP"))
+        self.assertFalse(self.m("Tapeti i ri", "TAP"))
+        self.assertFalse(self.m("TAPI", "TAP"))
+
+    def test_e_and_c_without_diacritics(self):
+        self.assertTrue(self.m("Ndryshime ne Kodin e Punes? Jo, ne Kodi i Punes", "Kodi i Punës"))
+        self.assertTrue(self.m("Rritet page minimale", "pagë"))
+        self.assertTrue(self.m("leje   lindjeje", "leje lindjeje"))
+
+    def test_star_means_starts_with(self):
+        self.assertTrue(self.m("Pagesa e barrëlindjes", "barrëlindj*"))
+        self.assertTrue(self.m("Sindikatat protestojnë", "sindikat*"))
+        self.assertFalse(self.m("Barrëlindj", "barrëlindjes"))
+        self.assertFalse(self.m("Kundërsindikatat", "sindikat*"))  # vetëm në fillim të fjalës
+
+    def test_seeded_keywords(self):
+        from .models import NewsKeyword
+        words = set(NewsKeyword.objects.values_list("word", flat=True))
+        for w in ("pagës", "pagat", "rroga", "Kodi i Punës", "leje lindjeje", "barrëlindj*", "papunësi",
+                  "sindikat*", "TAP"):
+            self.assertIn(w, words)
+        self.assertNotIn("e-Albania", words)
+
+
+class NewsRefreshTests(TestCase):
+    def setUp(self):
+        from .models import NewsSource
+        NewsSource.objects.all().delete()
+        self.news = NewsSource.objects.create(name="Lajme", feed_url="https://news.example/feed/")
+        self.gov = NewsSource.objects.create(name="Zyra", feed_url="https://gov.example/feed/", is_official=True)
+        self.feeds = {self.news.feed_url: WP_RSS, self.gov.feed_url: OFFICIAL_RSS}
+
+    def fetcher(self, url):
+        if url not in self.feeds:
+            raise TimeoutError("timed out")
+        return self.feeds[url]
+
+    def refresh(self, now=NEWS_NOW):
+        from .news import refresh_news
+        return refresh_news(now=now, fetcher=self.fetcher)
+
+    def test_filter_official_and_dedupe(self):
+        from .models import NewsItem
+        result = self.refresh()
+        self.assertEqual(result["added"], 2)
+        titles = set(NewsItem.objects.values_list("title", flat=True))
+        self.assertIn("Rritet paga minimale – ja sa merr", titles)
+        self.assertIn("Njoftim për qëndrat e shërbimit", titles)        # zyrtar: pa filtër
+        self.assertNotIn("Ndeshja e futbollit mbaroi barazim", titles)  # pa fjalë kyçe
+        self.assertNotIn("Lajm i vjetër për pagat", titles)             # më i vjetër se 60 ditë
+        self.assertEqual(self.refresh()["added"], 0)                     # pa dublikata
+        item = NewsItem.objects.get(link="https://news.example/rritet-paga")
+        self.assertEqual(item.summary, "Qeveria vendosi t’i rrisë pagat")
+        self.assertEqual(item.source, self.news)
+
+    def test_broken_feed_does_not_stop_others(self):
+        from .models import NewsItem, NewsSource
+        NewsSource.objects.create(name="Prishur", feed_url="https://broken.example/feed/")
+        self.feeds["https://bad-xml.example/feed/"] = b"<html>not a feed"
+        NewsSource.objects.create(name="HTML", feed_url="https://bad-xml.example/feed/")
+        result = self.refresh()
+        self.assertEqual(set(result["errors"]), {"Prishur", "HTML"})
+        self.assertEqual(NewsItem.objects.count(), 2)
+        self.assertIn("TimeoutError", NewsSource.objects.get(name="Prishur").last_error)
+        self.assertEqual(NewsSource.objects.get(name="Lajme").last_error, "")
+
+    def test_old_items_deleted_after_60_days(self):
+        from .models import NewsItem
+        self.refresh()
+        result = self.refresh(now=NEWS_NOW + timedelta(days=61))
+        self.assertEqual(result["deleted"], 2)
+        self.assertEqual(NewsItem.objects.count(), 0)
+
+    def test_future_date_is_clamped_and_inactive_source_skipped(self):
+        from .models import NewsItem
+        self.gov.is_active = False
+        self.gov.save()
+        self.refresh(now=NEWS_NOW - timedelta(days=1))  # lajmi "13 dhjetor" është në të ardhmen
+        self.assertEqual(list(NewsItem.objects.values_list("published", flat=True)), [NEWS_NOW - timedelta(days=1)])
+
+
+class NewsCronTests(TestCase):
+    url = reverse_lazy("cron_refresh_news")
+
+    def test_token_required_and_stripped(self):
+        with mock.patch.dict(os.environ, {"SYNC_TOKEN": ""}):
+            self.assertEqual(self.client.get(self.url).status_code, 404)
+        with mock.patch.dict(os.environ, {"SYNC_TOKEN": "  secret\n"}), \
+                mock.patch("calculator.news.fetch", side_effect=TimeoutError("x")) as fetch, \
+                mock.patch("calculator.views.send_due_emails") as send:
+            self.assertEqual(self.client.get(self.url, {"token": "nope"}).status_code, 403)
+            self.assertFalse(fetch.called)
+            resp = self.client.get(self.url, headers={"X-Sync-Token": "secret"})
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.json()["sources"], 9)
+            self.assertEqual(len(resp.json()["errors"]), 9)
+            self.assertEqual(self.client.post(self.url + "?token=secret").status_code, 200)
+            self.assertFalse(send.called)  # vetëm lajmet, pa email-e
+
+
+class NewsPageTests(TestCase):
+    def setUp(self):
+        from .models import NewsItem, NewsSource
+        NewsSource.objects.all().delete()
+        self.media = NewsSource.objects.create(name="Monitor", feed_url="https://m.example/feed/",
+                                               last_checked_at=NEWS_NOW)
+        self.gov = NewsSource.objects.create(name="DPT – Tatimet", feed_url="https://g.example/feed/",
+                                             is_official=True)
+        NewsItem.objects.create(source=self.media, title="Paga mesatare u rrit", link="https://m.example/a",
+                                published=NEWS_NOW, summary="Sipas INSTAT, paga mesatare…")
+        NewsItem.objects.create(source=self.gov, title="Pragu i TVSH ndryshon", link="https://g.example/b",
+                                published=NEWS_NOW - timedelta(days=1), summary="Nga 1 janari 2027.")
+
+    def test_page_lists_items_with_source_and_link(self):
+        resp = self.client.get(reverse("news"))
+        self.assertContains(resp, "<title>Lajme për pagat")
+        self.assertContains(resp, 'href="https://m.example/a" target="_blank" rel="noopener nofollow"')
+        self.assertContains(resp, "Monitor")
+        self.assertContains(resp, "Burim zyrtar")
+        self.assertContains(resp, "Pragu i TVSH ndryshon")
+        self.assertContains(resp, "Përditësuar më 13.12.2026")
+        self.assertContains(resp, "Ligji 35/2016")
+        self.assertContains(resp, 'aria-current="page">Të gjitha')
+        self.assertNotContains(resp, "<img")
+        self.assertLess(resp.content.decode().index("Paga mesatare"), resp.content.decode().index("Pragu i TVSH"))
+
+    def test_official_filter(self):
+        resp = self.client.get(reverse("news"), {"burimi": "zyrtare"})
+        self.assertContains(resp, "Pragu i TVSH ndryshon")
+        self.assertNotContains(resp, "Paga mesatare u rrit")
+        self.assertContains(resp, 'aria-current="page">Burime zyrtare')
+
+    def test_inactive_source_hidden_and_limit(self):
+        from .models import NewsItem
+        self.media.is_active = False
+        self.media.save()
+        self.assertNotContains(self.client.get(reverse("news")), "Paga mesatare u rrit")
+        for i in range(40):
+            NewsItem.objects.create(source=self.gov, title=f"N{i}", link=f"https://g.example/{i}",
+                                    published=NEWS_NOW - timedelta(days=2))
+        self.assertEqual(len(self.client.get(reverse("news")).context["items"]), 30)
+
+    def test_empty_menu_sitemap_and_admin(self):
+        from django.contrib.auth.models import User
+        from .models import NewsItem
+        NewsItem.objects.all().delete()
+        self.assertContains(self.client.get(reverse("news"), {"burimi": "zyrtare"}),
+                            "Nuk ka ende lajme nga burimet zyrtare")
+        self.assertContains(self.client.get(reverse("index")), f'href="{reverse("news")}"')
+        self.assertContains(self.client.get("/sitemap.xml"), "/lajme-per-pagat/</loc>")
+        self.client.force_login(User.objects.create_superuser("admin", "a@example.com", "x"))
+        for name in ("newssource", "newskeyword", "newsitem"):
+            self.assertEqual(self.client.get(reverse(f"admin:calculator_{name}_changelist")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:calculator_newssource_change",
+                                                 args=[self.gov.pk])).status_code, 200)

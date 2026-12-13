@@ -22,6 +22,15 @@ Many workers in Albania do not know how their net salary is calculated, cannot t
 - **"Leja e lindjes" (maternity leave)**: the maternity benefit for 365 days (390 for twins or more). It pays 80% of the average daily net base for the days before birth plus 150 days after, then 50%. The net base comes from the average gross, capped at the maximum insurable wage, and months without contributions are filled with the minimum wage. The daily average is the 12-month net base divided by 365; ISSH does not publish its exact method. The tool shows the leave dates (start, end of the 63-day work ban, end of the 80% part, end of leave) and the one-off birth grant (50% of the minimum wage per child). Based on Law 7703/1993 art. 27 and 29, VKM 77/2015 and Labour Code art. 104–105. Numbers are editable per year in the admin (`MaternityYear`).
 - **"I vetëpunësuar / freelancer" (self-employed)**: contributions (23% social on a declared wage between the minimum and maximum wage, 3.4% health on twice the minimum wage), income tax (0% for gross income up to 14,000,000 ALL/year until 31.12.2029, otherwise 15%/23% on profit after the personal deduction) and what is left per year and month. It warns about VAT registration above the threshold and about the 80%/90% single-client rule (income may count as employment income), and compares the result with an employee at the same cost to the client. Based on Law 29/2023 art. 12, 14, 22, 24, 63, 69, Constitutional Court decision 52/2024, VKM 77/2015, Law 7703/1993 and Law 92/2014. Numbers per year in the admin (`SelfEmployedYear`); 2027 is seeded with the 5,000,000 ALL VAT threshold (VKM 822/2026, applies automatically) and a 21% VAT rate that stays inactive (`vat_rate_is_active`) until it is switched on in the admin; until then the previous active rate (20%) is used and 21% is shown as expected.
 - **"Kalendari" (calendar, 2027)**: official public holidays with the weekday and the day off when a holiday falls on a weekend. The moved days are calculated: the Sunday holiday gets Monday first, and otherwise the next free working day (Labour Code art. 86); the result matches the Bank of Albania's 2027 closure days. Bajram dates are marked "data paraprake; caktohet zyrtarisht më vonë". It also shows working days and hours per month, the minimum wage (50,000 ALL every month) and minimum hourly wage (287.30 ALL), and the 2027 tax deadlines (Law 29/2023 art. 12, 61, 63, 65, 67). Holidays (`Holiday`) and deadlines (`Deadline`) are edited in the admin, so a new year needs no code.
+- **"Lajme për pagat" (wage news)**: recent news about wages, tax, contributions, pensions and employment from RSS feeds. Official sources are DPT, ISSH and the Labour Inspectorate; the media sources are Monitor, Ekofin, Euronews Albania, BalkanWeb, Reporter.al and Panorama.
+  - Each item shows only the title, source, date, a summary of at most 200 characters and a link to the original article. No images and no full text.
+  - A filter switches between "Të gjitha" and "Burime zyrtare".
+  - Official sources are shown in full. Other sources are kept only when the title or summary matches a keyword. Keywords match whole words only, and "ë/e" and "ç/c" count as the same letter.
+  - A trailing `*` in a keyword matches words that start with it (`tatim*`). A keyword in capitals (`TAP`) matches only in capitals.
+  - Items older than 60 days are deleted.
+  - Sources (`NewsSource`) and keywords (`NewsKeyword`) are edited in the admin.
+  - Feeds are parsed with `defusedxml`.
+  - Legal basis: Law 35/2016 on copyright, art. 12/1/d and 80.
 - **Email reminders with double opt-in**
   - A reminder before the **31 March** deadline for the annual personal income declaration.
   - An email with the subscriber's recalculated net salary when a new year's rates are added.
@@ -80,6 +89,7 @@ calculator/
   payroll.py        # pure salary formulas (gross→net, net→gross)
   checker.py        # payslip checker and benefit/pension estimates
   emails.py         # double opt-in, reminders, rate-change emails
+  news.py           # RSS reading, cleaning, keyword filter, news refresh
   models.py         # TaxYear + TaxBand (rates and tax bands per year), Subscriber, tool settings per year
   management/commands/send_due_emails.py
   templates/calculator/ ...
@@ -118,6 +128,7 @@ python manage.py send_due_emails
 - **Build command:** `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`
 - **Start command:** `gunicorn config.wsgi`
 - **Daily job:** cron-job.org calls `GET https://<your-site>/cron/send-emails/` once a day with the header `X-Sync-Token: <SYNC_TOKEN>` (or `?token=<SYNC_TOKEN>`).
+- **News refresh:** cron-job.org calls `GET https://<your-site>/cron/refresh-news/` (for example every 2 hours) with the same token. It only refreshes the news and never sends emails. The feeds are read in parallel with an 8-second timeout each, so the request stays within Gunicorn's 30-second limit.
 
 ## Environment variables
 
@@ -127,7 +138,7 @@ python manage.py send_due_emails
 | `DEBUG` | `False` in production |
 | `DATABASE_URL` | PostgreSQL connection URL; SQLite is used when unset |
 | `SITE_URL` | Public base URL, used in emails, canonical and Open Graph tags |
-| `SYNC_TOKEN` | Secret for the daily `/cron/send-emails/` endpoint |
+| `SYNC_TOKEN` | Secret for the `/cron/send-emails/` and `/cron/refresh-news/` endpoints |
 | `EMAIL_HOST` | SMTP server. When unset, the subscribe form is hidden, `/abonohu/` returns 404 and the cron endpoint sends nothing |
 | `EMAIL_PORT` | SMTP port (default 587) |
 | `EMAIL_HOST_USER` | SMTP username |

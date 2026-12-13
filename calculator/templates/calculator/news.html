@@ -1,0 +1,57 @@
+{% extends "calculator/base.html" %}
+
+{% block tagline %}Lajmet e fundit për pagat, tatimet, sigurimet dhe pensionet{% endblock %}
+
+{% block head %}
+  <style>
+    .news-filter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 4px; padding: 0; list-style: none; }
+    .news-filter a { display: inline-block; padding: 8px 14px; border: 1px solid #0b3d2e; border-radius: 999px;
+                     color: #0b3d2e; text-decoration: none; font-weight: 600; font-size: 15px; }
+    .news-filter a[aria-current] { background: #0b3d2e; color: #fff; }
+    .news-list { list-style: none; margin: 0; padding: 0; }
+    .news-list li { padding: 14px 0; border-bottom: 1px solid #eceef0; }
+    .news-list li:last-child { border-bottom: 0; }
+    .news-list h3 { margin: 0 0 4px; font-size: 17px; line-height: 1.35; }
+    .news-list h3 a { color: #0b3d2e; }
+    .news-list p { margin: 6px 0 0; line-height: 1.5; overflow-wrap: anywhere; }
+    .badge { display: inline-block; background: #eafaf1; color: #1e8449; border-radius: 4px; padding: 1px 6px;
+             font-size: 12px; font-weight: 700; }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2 style="margin-top:0">Lajme për pagat</h2>
+    <nav aria-label="Filtri i lajmeve" style="padding:0">
+      <ul class="news-filter">
+        <li><a href="{% url 'news' %}" {% if not official %}aria-current="page"{% endif %}>Të gjitha</a></li>
+        <li><a href="{% url 'news' %}?burimi=zyrtare" {% if official %}aria-current="page"{% endif %}>Burime zyrtare</a></li>
+      </ul>
+    </nav>
+    {% if updated_at %}<p class="note">Përditësuar më {{ updated_at|date:"d.m.Y, H:i" }}.</p>{% endif %}
+
+    {% if items %}
+    <ul class="news-list">
+      {% for item in items %}
+      <li>
+        <h3><a href="{{ item.link }}" target="_blank" rel="noopener nofollow">{{ item.title }}</a></h3>
+        <span class="note"><b>{{ item.source.name }}</b>{% if item.source.is_official %} <span class="badge">Burim zyrtar</span>{% endif %}
+          · <time datetime="{{ item.published|date:'c' }}">{{ item.published|date:"d.m.Y" }}</time></span>
+        {% if item.summary %}<p>{{ item.summary }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>Nuk ka ende lajme{% if official %} nga burimet zyrtare{% endif %}. Provo përsëri më vonë.</p>
+    {% endif %}
+  </div>
+
+  <p class="note" style="padding:0 4px">Tregojmë vetëm titullin, burimin, datën dhe një përmbledhje të shkurtër; artikulli i plotë
+    lexohet te burimi origjinal. Lajmet e burimeve zyrtare shfaqen të gjitha, të tjerat vetëm kur flasin për pagat, tatimet,
+    sigurimet ose punësimin. Lajmet fshihen pas {{ keep_days }} ditësh.
+    {% if sources %}Burimet: {% for s in sources %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
+
+  <p class="based-on"><b>Bazuar në:</b>
+    <a href="https://tkob.gov.al/wp-content/uploads/2024/02/Ligji-per-te-drejtat-e-autorit-dhe-te-drejtat-e-tjera-te-lidhura-me-to.pdf" target="_blank" rel="noopener">Ligji 35/2016 “Për të drejtat e autorit dhe të drejtat e tjera të lidhura me to”</a>,
+    neni 12/1/d (lajmet me karakter të thjeshtë informimi) dhe neni 80 (informimi i publikut, me burimin dhe lidhjen te artikulli origjinal).</p>
+{% endblock %}

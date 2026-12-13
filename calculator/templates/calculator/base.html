@@ -81,6 +81,7 @@
     <a href="{% url 'maternity' %}" {% if request.resolver_match.url_name == 'maternity' %}class="active"{% endif %}>Leja e lindjes</a>
     <a href="{% url 'self_employed' %}" {% if request.resolver_match.url_name == 'self_employed' %}class="active"{% endif %}>I vetëpunësuar</a>
     <a href="{% url 'calendar' %}" {% if request.resolver_match.url_name == 'calendar' %}class="active"{% endif %}>Kalendari</a>
+    <a href="{% url 'news' %}" {% if request.resolver_match.url_name == 'news' %}class="active"{% endif %}>Lajme për pagat</a>
     {% block extra_nav %}{% endblock %}
   </nav>
 

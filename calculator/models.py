@@ -294,6 +294,66 @@ class Deadline(models.Model):
         return f"{self.year}: {self.when} – {self.title}"
 
 
+class NewsSource(models.Model):
+    """Një burim RSS për faqen 'Lajme për pagat'. Burimet zyrtare nuk filtrohen me fjalë kyçe."""
+
+    name = models.CharField("Emri", max_length=80)
+    feed_url = models.URLField("Adresa RSS", unique=True)
+    is_official = models.BooleanField(
+        "Burim zyrtar", default=False,
+        help_text="Institucion shtetëror: shfaqen të gjitha njoftimet, pa filtrin e fjalëve kyçe.")
+    is_active = models.BooleanField("Aktiv", default=True)
+    last_checked_at = models.DateTimeField("Kontrolluar së fundi", null=True, blank=True, editable=False)
+    last_error = models.CharField("Gabimi i fundit", max_length=300, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["-is_official", "name"]
+        verbose_name = "Burim lajmesh"
+        verbose_name_plural = "Lajme: burimet"
+
+    def __str__(self):
+        return self.name
+
+
+class NewsKeyword(models.Model):
+    """Fjalë kyçe për lajmet (vetëm fjalë të plota; 'ë/e' dhe 'ç/c' trajtohen njësoj)."""
+
+    word = models.CharField(
+        "Fjala ose shprehja", max_length=60, unique=True,
+        help_text="Përputhet vetëm si fjalë e plotë (p.sh. 'paga' nuk kap 'pagatore'). "
+                  "Shto * në fund për fjalët që nisin kështu (p.sh. 'tatim*' kap 'tatimi', 'tatimeve'). "
+                  "Fjala me shkronja të mëdha (p.sh. 'TAP') kapet vetëm me shkronja të mëdha.")
+    is_active = models.BooleanField("Aktive", default=True)
+
+    class Meta:
+        ordering = ["word"]
+        verbose_name = "Fjalë kyçe"
+        verbose_name_plural = "Lajme: fjalët kyçe"
+
+    def __str__(self):
+        return self.word
+
+
+class NewsItem(models.Model):
+    """Një lajm i marrë nga RSS: vetëm titulli, lidhja, data dhe një përmbledhje e shkurtër.
+    Fshihet automatikisht pas 60 ditësh."""
+
+    source = models.ForeignKey(NewsSource, on_delete=models.CASCADE, related_name="items", verbose_name="Burimi")
+    title = models.CharField("Titulli", max_length=300)
+    link = models.URLField("Lidhja", max_length=500, unique=True)
+    published = models.DateTimeField("Publikuar", db_index=True)
+    summary = models.CharField("Përmbledhja", max_length=220, blank=True)
+    added_at = models.DateTimeField("Shtuar", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-published"]
+        verbose_name = "Lajm"
+        verbose_name_plural = "Lajme: artikujt"
+
+    def __str__(self):
+        return self.title
+
+
 class MaternityYear(models.Model):
     """Leja e lindjes dhe pagesa e barrëlindjes (një rresht për vit, në admin).
 

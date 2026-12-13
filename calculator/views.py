@@ -159,20 +159,58 @@ def unsubscribe(request, token):
     return _message(request, **ctx)
 
 
-@csrf_exempt
-def cron_send_emails(request):
-    """Thirret një herë në ditë nga cron-job.org me SYNC_TOKEN
-    (header 'X-Sync-Token' ose ?token=)."""
+def _sync_token_error(request):
+    """None nëse SYNC_TOKEN (header 'X-Sync-Token' ose ?token=) është i saktë; përndryshe 404/403."""
     expected = os.environ.get("SYNC_TOKEN", "").strip()
     given = (request.headers.get("X-Sync-Token") or request.GET.get("token") or "").strip()
     if not expected:
         raise Http404
     if not hmac.compare_digest(given.encode(), expected.encode()):
         return JsonResponse({"error": "forbidden"}, status=403)
+    return None
+
+
+@csrf_exempt
+def cron_send_emails(request):
+    """Thirret një herë në ditë nga cron-job.org me SYNC_TOKEN."""
+    if (error := _sync_token_error(request)) is not None:
+        return error
     if not settings.EMAIL_ENABLED:
         # Mos i shëno email-et si të dërguara kur s'ka server email-i.
         return JsonResponse({"skipped": "EMAIL_HOST not set"})
     return JsonResponse(send_due_emails())
+
+
+@csrf_exempt
+def cron_refresh_news(request):
+    """Vetëm rifreskon lajmet (p.sh. çdo 2 orë nga cron-job.org); nuk dërgon email-e."""
+    if (error := _sync_token_error(request)) is not None:
+        return error
+    from .news import refresh_news
+    return JsonResponse(refresh_news())
+
+
+def news(request):
+    """Lajme për pagat: titulli, burimi, data, përmbledhje e shkurtër dhe lidhja te origjinali."""
+    from .models import NewsItem, NewsSource
+    from .news import KEEP_DAYS, SHOW_ITEMS
+
+    official = request.GET.get("burimi") == "zyrtare"
+    items = NewsItem.objects.select_related("source").filter(source__is_active=True)
+    if official:
+        items = items.filter(source__is_official=True)
+    checked = NewsSource.objects.filter(is_active=True).exclude(last_checked_at=None)
+    return render(request, "calculator/news.html", {
+        "items": items[:SHOW_ITEMS],
+        "official": official,
+        "updated_at": checked.order_by("-last_checked_at").values_list("last_checked_at", flat=True).first(),
+        "sources": NewsSource.objects.filter(is_active=True),
+        "keep_days": KEEP_DAYS,
+        "rates": get_rates(),
+        "page_title": page_title("Lajme për pagat"),
+        "page_description": "Lajmet e fundit për pagat, tatimet, sigurimet dhe pensionet në Shqipëri, "
+                            "nga burime zyrtare dhe media ekonomike, me lidhje te artikulli origjinal.",
+    })
 
 
 def privacy(request):

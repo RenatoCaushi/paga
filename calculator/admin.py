@@ -2,8 +2,8 @@ from django import forms
 from django.contrib import admin
 
 from .calendar_rules import moved_days
-from .models import (Deadline, Holiday, LaborYear, MaternityYear, NoticeYear, SelfEmployedYear, Subscriber,
-                     TaxBand, TaxYear)
+from .models import (Deadline, Holiday, LaborYear, MaternityYear, NewsItem, NewsKeyword, NewsSource, NoticeYear,
+                     SelfEmployedYear, Subscriber, TaxBand, TaxYear)
 
 
 class TaxBandFormSet(forms.BaseInlineFormSet):
@@ -140,6 +140,33 @@ class SelfEmployedYearAdmin(admin.ModelAdmin):
         ("Punësim i fshehur (neni 12/1/ç)", {"fields": ("one_client_pct", "few_clients_pct", "few_clients_count")}),
         ("Shpenzime të supozuara (neni 14)", {"fields": ("deemed_expense_turnover", "deemed_expense_pct")}),
     )
+
+
+@admin.register(NewsSource)
+class NewsSourceAdmin(admin.ModelAdmin):
+    list_display = ("name", "feed_url", "is_official", "is_active", "last_checked_at", "last_error")
+    list_filter = ("is_official", "is_active")
+    readonly_fields = ("last_checked_at", "last_error")
+
+
+@admin.register(NewsKeyword)
+class NewsKeywordAdmin(admin.ModelAdmin):
+    list_display = ("word", "is_active")
+    list_editable = ("is_active",)
+    search_fields = ("word",)
+
+
+@admin.register(NewsItem)
+class NewsItemAdmin(admin.ModelAdmin):
+    """Lajmet vijnë nga RSS; në admin mund vetëm t'i shohësh ose t'i fshish."""
+    list_display = ("title", "source", "published")
+    list_filter = ("source",)
+    search_fields = ("title",)
+    date_hierarchy = "published"
+    readonly_fields = ("source", "title", "link", "published", "summary", "added_at")
+
+    def has_add_permission(self, request):
+        return False
 
 
 @admin.register(MaternityYear)
