@@ -7,7 +7,8 @@ Tatimi mujor nga punësimi (Ligji 29/2023, nenet 22 dhe 24):
     bruto <= 50 000            -> 0
     50 001 – 60 000            -> baza = bruto − 35 000
     mbi 60 000                 -> baza = bruto − 30 000
-    tatimi = 13% e bazës deri në 170 000 + 23% e bazës mbi 170 000
+    tatimi = shuma e (pjesa e bazës brenda çdo fashe × norma e fashës)
+    2026: 13% e bazës deri në 170 000 + 23% mbi 170 000
 """
 from datetime import date
 
@@ -23,21 +24,21 @@ DEFAULT_RATES = {
     "mid_band_up_to": 60_000,
     "deduction_mid": 35_000,
     "deduction_high": 30_000,
-    "bracket_limit": 170_000,
-    "tax_rate_1": 0.13,
-    "tax_rate_2": 0.23,
+    # (nga, deri ose None, norma) mbi bazën mujore të tatueshme
+    "bands": [(0, 170_000, 0.13), (170_000, None, 0.23)],
 }
 
 MAX_GROSS = 10_000_000
 
 
 def get_rates(year=None):
-    """Normat për vitin e dhënë (ose vitin aktual); merr vitin më të afërt të kaluar."""
+    """Normat aktive për vitin e dhënë (ose vitin aktual); merr vitin aktiv më të afërt të kaluar.
+    Vitet joaktive (ligj ende i pabotuar) nuk përdoren."""
     from .models import TaxYear
 
     year = year or date.today().year
-    row = (TaxYear.objects.filter(year__lte=year).first()
-           or TaxYear.objects.order_by("year").first())
+    active = TaxYear.objects.filter(is_active=True).prefetch_related("bands")
+    row = active.filter(year__lte=year).first() or active.order_by("year").first()
     return row.as_rates() if row else dict(DEFAULT_RATES)
 
 
@@ -52,8 +53,12 @@ def tax_base(gross, r):
 def income_tax(gross, r):
     """Tatimi mbi të ardhurat nga punësimi (TAP), mujor."""
     base = tax_base(gross, r)
-    limit = r["bracket_limit"]
-    return min(base, limit) * r["tax_rate_1"] + max(base - limit, 0) * r["tax_rate_2"]
+    tax = 0.0
+    for lo, hi, rate in r["bands"]:
+        top = base if hi is None else min(base, hi)
+        if top > lo:
+            tax += (top - lo) * rate
+    return tax
 
 
 def gross_to_net(gross, rates=None):

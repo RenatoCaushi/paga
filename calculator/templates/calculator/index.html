@@ -68,7 +68,7 @@
       <b>Tatimi mujor</b> (Ligji 29/2023, nenet 22 dhe 24): deri në {{ rates.tax_free_up_to|intcomma }} lekë bruto nuk ka tatim;
       nga {{ rates.tax_free_up_to|add:1|intcomma }} deri në {{ rates.mid_band_up_to|intcomma }} zbriten {{ rates.deduction_mid|intcomma }} lekë;
       mbi {{ rates.mid_band_up_to|intcomma }} zbriten {{ rates.deduction_high|intcomma }} lekë.
-      Mbi bazën që mbetet: 13% deri në {{ rates.bracket_limit|intcomma }} lekë dhe 23% mbi të.<br>
+      Mbi bazën që mbetet: {% for lo, hi, rate in rates.bands %}{% widthratio rate 1 100 %}% {% if hi is not None %}deri në {{ hi|intcomma }} lekë{% else %}mbi {{ lo|intcomma }} lekë{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}.<br>
       <b>Kujdes:</b> Rezultati është vetëm informativ dhe bazohet në normat e {{ rates.year }}. Për vendime zyrtare, konsultohu me një kontabilist ose me Drejtorinë e Përgjithshme të Tatimeve.
     </div>
 

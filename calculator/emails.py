@@ -115,16 +115,18 @@ def _send_deadline_reminders(today, now, connection):
 
 
 def _send_rates_emails(today, connection):
-    latest = TaxYear.objects.order_by("-created_at").first()
+    # Vetëm vitet aktive; "e reja" = aktivizuar së fundi (një vit i shtuar si joaktiv njoftohet kur aktivizohet).
+    active = TaxYear.objects.filter(is_active=True, active_since__isnull=False)
+    latest = active.order_by("-active_since").first()
     # Vetëm për normat e vitit aktual ose të ardhshëm (jo kur plotësohet një vit i vjetër).
     if latest is None or latest.year < today.year:
         return 0
-    previous = TaxYear.objects.filter(year__lt=latest.year).order_by("-year").first()
+    previous = active.filter(year__lt=latest.year).order_by("-year").first()
     new_rates = latest.as_rates()
     old_rates = previous.as_rates() if previous else None
     sent = 0
-    for sub in Subscriber.objects.filter(confirmed=True, confirmed_at__lt=latest.created_at):
-        if sub.rates_email_sent_at and sub.rates_email_sent_at >= latest.created_at:
+    for sub in Subscriber.objects.filter(confirmed=True, confirmed_at__lt=latest.active_since):
+        if sub.rates_email_sent_at and sub.rates_email_sent_at >= latest.active_since:
             continue
         new = old = None
         if sub.gross_salary and sub.gross_salary >= new_rates["min_wage"]:

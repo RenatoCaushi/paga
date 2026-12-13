@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.templatetags.static import static
+from django.utils import timezone
 
 from .payroll import get_rates
 
@@ -11,11 +12,22 @@ def page_title(page):
     return f"{page} · {SITE_NAME}"
 
 
+def upcoming_tax_change(today=None):
+    """Në dhjetor: njoftimi i vitit të ardhshëm (aktiv ose jo), nëse është shkruar në admin."""
+    from .models import TaxYear
+
+    today = today or timezone.localdate()
+    if today.month != 12:
+        return None
+    return TaxYear.objects.filter(year=today.year + 1).exclude(announcement="").first()
+
+
 def seo(request):
     """Vlera të përbashkëta për <head>; pamjet mund të mbishkruajnë page_title/page_description."""
     site = settings.SITE_URL.rstrip("/")
     year = get_rates()["year"]
     return {
+        "upcoming_tax": upcoming_tax_change(),
         "site_url": site,
         "emails_enabled": settings.EMAIL_ENABLED,
         "canonical_url": site + request.path,

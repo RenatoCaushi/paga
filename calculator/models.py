@@ -7,10 +7,19 @@ class TaxYear(models.Model):
     """Normat e pagës për një vit (një rresht për vit, të ndryshueshme në admin).
 
     Burimi ligjor: Ligji 29/2023 "Për tatimin mbi të ardhurat", neni 22 (zbritjet
-    mujore) dhe neni 24 (13% deri në bazë vjetore 2 040 000, 23% mbi të).
+    mujore) dhe neni 24 (fashat tatimore, si rreshta TaxBand).
+    Një vit joaktiv (p.sh. ligj i miratuar, por ende i pabotuar) nuk përdoret në llogaritje.
     """
 
     year = models.PositiveIntegerField("Viti", unique=True)
+    is_active = models.BooleanField(
+        "Aktiv", default=True,
+        help_text="Aktivizoje vetëm kur ligji është botuar në Fletoren Zyrtare. Viti joaktiv nuk përdoret në llogaritje.")
+    active_since = models.DateTimeField("Aktiv që nga", null=True, blank=True, editable=False)
+    announcement = models.TextField(
+        "Njoftimi në faqe (dhjetor)", blank=True,
+        help_text="Shfaqet në dhjetor të vitit paraardhës, p.sh. si ndryshojnë fashat.")
+    source_url = models.URLField("Burimi i njoftimit", blank=True)
 
     # Sigurimet
     min_wage = models.PositiveIntegerField("Paga minimale (lekë/muaj)", default=50_000)
@@ -25,12 +34,6 @@ class TaxYear(models.Model):
     mid_band_up_to = models.PositiveIntegerField("Brezi i mesëm deri në (bruto)", default=60_000)
     deduction_mid = models.PositiveIntegerField("Zbritja në brezin e mesëm", default=35_000)
     deduction_high = models.PositiveIntegerField("Zbritja mbi brezin e mesëm", default=30_000)
-    bracket_limit = models.PositiveIntegerField(
-        "Kufiri mujor i bazës për 13%", default=170_000,
-        help_text="Baza vjetore 2 040 000 / 12. Mbi këtë bazë zbatohet norma e dytë.",
-    )
-    tax_rate_1 = models.DecimalField("Norma 1", max_digits=5, decimal_places=4, default=Decimal("0.13"))
-    tax_rate_2 = models.DecimalField("Norma 2", max_digits=5, decimal_places=4, default=Decimal("0.23"))
 
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -40,17 +43,49 @@ class TaxYear(models.Model):
         verbose_name_plural = "Normat e viteve"
 
     def __str__(self):
-        return f"Normat {self.year}"
+        return f"Normat {self.year}" + ("" if self.is_active else " (joaktiv)")
+
+    def save(self, *args, **kwargs):
+        # Koha e aktivizimit (për email-in "normat u përditësuan"), jo koha e krijimit.
+        if self.is_active and self.active_since is None:
+            from django.utils import timezone
+            self.active_since = timezone.now()
+        elif not self.is_active:
+            self.active_since = None
+        super().save(*args, **kwargs)
 
     def as_rates(self):
-        """Kthen normat si dict me numra të thjeshtë, për payroll.py."""
+        """Kthen normat si dict me numra të thjeshtë, për payroll.py.
+        `bands` = [(nga, deri ose None, norma), ...] mbi bazën mujore të tatueshme."""
         names = [
             "year", "min_wage", "social_cap", "social_employee", "social_employer",
             "health_employee", "health_employer", "tax_free_up_to", "mid_band_up_to",
-            "deduction_mid", "deduction_high", "bracket_limit", "tax_rate_1", "tax_rate_2",
+            "deduction_mid", "deduction_high",
         ]
-        return {n: (float(v) if not isinstance(v, int) else v)
-                for n in names for v in [getattr(self, n)]}
+        rates = {n: (float(v) if not isinstance(v, int) else v)
+                 for n in names for v in [getattr(self, n)]}
+        rates["bands"] = [(b.from_base, b.to_base, float(b.rate)) for b in self.bands.all()]
+        return rates
+
+
+class TaxBand(models.Model):
+    """Një fashë e tatimit mbi pagën (Ligji 29/2023, neni 24), mbi bazën MUJORE të tatueshme
+    (paga bruto − zbritja e nenit 22). Fasha e fundit nuk ka kufi të sipërm."""
+
+    tax_year = models.ForeignKey(TaxYear, on_delete=models.CASCADE, related_name="bands")
+    from_base = models.PositiveIntegerField("Nga baza mujore (lekë)")
+    to_base = models.PositiveIntegerField("Deri në bazën mujore (lekë)", null=True, blank=True,
+                                          help_text="Bosh për fashën e fundit (pa kufi).")
+    rate = models.DecimalField("Norma", max_digits=5, decimal_places=4, help_text="Si thyesë: 0.13 = 13%.")
+
+    class Meta:
+        ordering = ["from_base"]
+        verbose_name = "Fashë tatimore"
+        verbose_name_plural = "Fashat tatimore (mbi bazën mujore të tatueshme)"
+
+    def __str__(self):
+        upper = f"{self.to_base:,}" if self.to_base is not None else "e sipër"
+        return f"{self.from_base:,} – {upper}: {self.rate * 100:g}%"
 
 
 class Subscriber(models.Model):

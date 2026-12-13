@@ -95,12 +95,18 @@ class NetToGrossTests(TestCase):
         self.assertIsNone(net_to_gross(min_net(R) - 1, R))
 
 
+def _active_2027(**fields):
+    """Zëvendëson rreshtin joaktiv 2027 të migrimit me një vit aktiv (për testet e vjetra)."""
+    TaxYear.objects.filter(year=2027).delete()
+    return TaxYear.objects.create(year=2027, **fields)
+
+
 class TaxYearModelTests(TestCase):
     def test_migration_seeds_2026_with_default_rates(self):
         self.assertEqual(TaxYear.objects.get(year=2026).as_rates(), DEFAULT_RATES)
 
     def test_get_rates_uses_latest_year_not_in_future(self):
-        TaxYear.objects.create(year=2027, min_wage=55_000)
+        _active_2027(min_wage=55_000)
         self.assertEqual(get_rates(2026)["min_wage"], 50_000)
         self.assertEqual(get_rates(2027)["min_wage"], 55_000)
         self.assertEqual(get_rates(2030)["year"], 2027)
@@ -109,6 +115,105 @@ class TaxYearModelTests(TestCase):
         TaxYear.objects.filter(year=2026).update(tax_free_up_to=70_000, mid_band_up_to=70_000)
         resp = self.client.get(reverse("index"), {"amount": "65000"}, )
         self.assertEqual(resp.context["result"]["tax"], 0)
+
+
+class TaxBands2027Tests(TestCase):
+    """Fashat 2027 (paketa fiskale, ende joaktive): 13% / 23% / 30% mbi bazën mujore."""
+
+    def setUp(self):
+        TaxYear.objects.filter(year=2026).update(active_since=timezone.now() - timedelta(days=365))
+        self.y2027 = TaxYear.objects.get(year=2027)
+        self.r27 = self.y2027.as_rates()
+
+    def test_2027_seeded_inactive_with_three_bands(self):
+        self.assertFalse(self.y2027.is_active)
+        self.assertIsNone(self.y2027.active_since)
+        self.assertEqual(self.r27["bands"], [(0, 270_000, 0.13), (270_000, 670_000, 0.23), (670_000, None, 0.30)])
+        self.assertEqual(self.r27["min_wage"], 50_000)  # kopjuar nga 2026
+
+    def test_inactive_year_is_not_used(self):
+        self.assertEqual(get_rates(2027)["year"], 2026)
+        self.assertEqual(get_rates(2027)["bands"], DEFAULT_RATES["bands"])
+
+    def test_2027_tax_by_gross(self):
+        for gross, tax_2027, tax_2026 in (
+            (250_000, 28_600, 33_600),    # baza 220 000: 13% e gjitha
+            (300_000, 35_100, 45_100),    # baza 270 000: kufiri i 13%
+            (700_000, 127_100, 137_100),  # 35 100 + 400 000 × 23% (si në relacion)
+            (800_000, 157_100, 160_100),  # 127 100 + 100 000 × 30%
+        ):
+            with self.subTest(gross=gross):
+                self.assertAlmostEqual(income_tax(gross, self.r27), tax_2027, places=6)
+                self.assertAlmostEqual(income_tax(gross, DEFAULT_RATES), tax_2026, places=6)
+
+    def test_2027_net_and_net_to_gross(self):
+        r = gross_to_net(800_000, self.r27)
+        self.assertEqual(r["tax"], 157_100)
+        self.assertEqual(r["net"], 800_000 - 17_710 - 13_600 - 157_100)
+        self.assertIn(net_to_gross(r["net"], self.r27), (799_999, 800_000))
+
+    def test_activation_switches_rates_and_sends_rates_email(self):
+        _confirmed(salary=800_000, days_ago=30)
+        self.assertEqual(send_due_emails(date(2026, 12, 20))["rates_emails"], 0)
+        self.y2027.is_active = True
+        self.y2027.save()
+        self.assertIsNotNone(self.y2027.active_since)
+        self.assertEqual(get_rates(2027)["bands"][-1], (670_000, None, 0.30))
+        self.assertEqual(get_rates(2026)["year"], 2026)
+        self.assertEqual(send_due_emails(date(2026, 12, 20))["rates_emails"], 1)
+        self.assertIn("2027", mail.outbox[0].body)
+        self.y2027.is_active = False
+        self.y2027.save()
+        self.assertIsNone(self.y2027.active_since)
+
+    def test_admin_band_validation(self):
+        from django.forms import inlineformset_factory
+        from .admin import TaxBandFormSet
+        from .models import TaxBand
+        FormSet = inlineformset_factory(TaxYear, TaxBand, formset=TaxBandFormSet,
+                                        fields=("from_base", "to_base", "rate"), extra=0)
+
+        def check(rows):
+            data = {"bands-TOTAL_FORMS": len(rows), "bands-INITIAL_FORMS": 0}
+            for i, (lo, hi, rate) in enumerate(rows):
+                data.update({f"bands-{i}-from_base": lo, f"bands-{i}-to_base": "" if hi is None else hi,
+                             f"bands-{i}-rate": rate})
+            return FormSet(data, instance=TaxYear(year=2030), prefix="bands").is_valid()
+
+        self.assertTrue(check([(0, 270_000, "0.13"), (270_000, 670_000, "0.23"), (670_000, None, "0.30")]))
+        self.assertFalse(check([]))                                          # pa fasha
+        self.assertFalse(check([(1, None, "0.13")]))                          # nuk nis nga 0
+        self.assertFalse(check([(0, 100, "0.13"), (200, None, "0.23")]))      # boshllëk
+        self.assertFalse(check([(0, 100, "0.13"), (100, 200, "0.23")]))       # e fundit me kufi
+        self.assertFalse(check([(0, None, "13")]))                            # norma si përqindje
+
+    def test_december_note(self):
+        from .context_processors import upcoming_tax_change
+        self.assertEqual(upcoming_tax_change(date(2026, 12, 13)), self.y2027)
+        self.assertIsNone(upcoming_tax_change(date(2026, 11, 30)))
+        self.assertIsNone(upcoming_tax_change(date(2027, 1, 5)))
+        with mock.patch("calculator.context_processors.timezone.localdate", return_value=date(2026, 12, 13)):
+            resp = self.client.get(reverse("index"))
+        self.assertContains(resp, "Nga 1 janari 2027 ndryshon tatimi mbi pagat.")
+        self.assertContains(resp, "30% mbi 700 000")
+        self.assertContains(resp, 'href="https://alprofitconsult.al/projektligjet-e-paketes-fiskale-2027/"')
+        with mock.patch("calculator.context_processors.timezone.localdate", return_value=date(2027, 1, 5)):
+            self.assertNotContains(self.client.get(reverse("index")), "ndryshon tatimi mbi pagat")
+
+    def test_admin_pages_render(self):
+        from django.contrib.auth.models import User
+        self.client.force_login(User.objects.create_superuser("admin", "a@example.com", "x"))
+        for url in (reverse("admin:calculator_taxyear_changelist"),
+                    reverse("admin:calculator_taxyear_change", args=[self.y2027.pk]),
+                    reverse("admin:calculator_taxyear_add")):
+            with self.subTest(url=url):
+                resp = self.client.get(url)
+                self.assertEqual(resp.status_code, 200)
+        self.assertContains(self.client.get(reverse("admin:calculator_taxyear_change", args=[self.y2027.pk])),
+                            'value="670000"')
+
+    def test_index_lists_active_bands(self):
+        self.assertContains(self.client.get(reverse("index")), "13% deri në 170,000 lekë; 23% mbi 170,000 lekë.")
 
 
 class IndexViewTests(TestCase):
@@ -289,7 +394,8 @@ class CronEndpointTests(TestCase):
 class DueEmailTests(TestCase):
     def setUp(self):
         # Në prodhim rreshti 2026 ekziston para çdo abonenti.
-        TaxYear.objects.filter(year=2026).update(created_at=timezone.now() - timedelta(days=365))
+        TaxYear.objects.filter(year=2026).update(created_at=timezone.now() - timedelta(days=365),
+                                                 active_since=timezone.now() - timedelta(days=365))
     def test_deadline_reminder_once_inside_window(self):
         _confirmed(salary=150_000)
         self.assertEqual(send_due_emails(date(2027, 3, 1))["deadline_reminders"], 0)
@@ -308,7 +414,7 @@ class DueEmailTests(TestCase):
     def test_rates_email_after_new_tax_year(self):
         _confirmed(salary=100_000)
         self.assertEqual(send_due_emails(date(2026, 12, 13))["rates_emails"], 0)
-        TaxYear.objects.create(year=2027, tax_free_up_to=60_000, mid_band_up_to=60_000)
+        _active_2027(tax_free_up_to=60_000, mid_band_up_to=60_000)
         self.assertEqual(send_due_emails(date(2026, 12, 13))["rates_emails"], 1)
         body = mail.outbox[0].body
         self.assertIn("79,700", body)  # neto me normat 2026
@@ -412,7 +518,7 @@ class EmailToggleTests(TestCase):
     @override_settings(EMAIL_ENABLED=False)
     def test_cron_skips_sending_without_email_host(self):
         _confirmed(days_ago=400)
-        TaxYear.objects.create(year=2027)
+        _active_2027()
         with mock.patch.dict(os.environ, {"SYNC_TOKEN": "secret"}):
             resp = self.client.get(reverse("cron_send_emails"), headers={"X-Sync-Token": "secret"})
         self.assertEqual(resp.json(), {"skipped": "EMAIL_HOST not set"})

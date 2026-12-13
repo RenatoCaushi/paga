@@ -83,6 +83,12 @@
   </nav>
 
   <main>
+    {% if upcoming_tax %}
+    <div class="card warn note" role="note">
+      <b>Nga 1 janari {{ upcoming_tax.year }} ndryshon tatimi mbi pagat.</b> {{ upcoming_tax.announcement }}
+      {% if upcoming_tax.source_url %}<a href="{{ upcoming_tax.source_url }}" target="_blank" rel="noopener">Burimi</a>{% endif %}
+    </div>
+    {% endif %}
     {% block content %}{% endblock %}
   </main>
 

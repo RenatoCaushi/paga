@@ -1,20 +1,64 @@
+from django import forms
 from django.contrib import admin
 
-from .models import LaborYear, MaternityYear, NoticeYear, Subscriber, TaxYear
+from .models import LaborYear, MaternityYear, NoticeYear, Subscriber, TaxBand, TaxYear
+
+
+class TaxBandFormSet(forms.BaseInlineFormSet):
+    """Fashat duhet të nisin nga 0, të jenë të njëpasnjëshme dhe vetëm e fundit pa kufi."""
+
+    def clean(self):
+        super().clean()
+        if any(self.errors):
+            return
+        bands = sorted(
+            (f.cleaned_data for f in self.forms
+             if f.cleaned_data and not f.cleaned_data.get("DELETE")),
+            key=lambda b: b["from_base"])
+        if not bands:
+            raise forms.ValidationError("Shto të paktën një fashë tatimore.")
+        if bands[0]["from_base"] != 0:
+            raise forms.ValidationError("Fasha e parë duhet të nisë nga 0.")
+        for prev, nxt in zip(bands, bands[1:]):
+            if prev["to_base"] is None:
+                raise forms.ValidationError("Vetëm fasha e fundit mund të jetë pa kufi të sipërm.")
+            if prev["to_base"] != nxt["from_base"]:
+                raise forms.ValidationError(
+                    f"Fashat duhet të jenë të njëpasnjëshme: {prev['to_base']:,} ≠ {nxt['from_base']:,}.")
+        if bands[-1]["to_base"] is not None:
+            raise forms.ValidationError("Fasha e fundit duhet të jetë pa kufi të sipërm (lëre bosh 'deri').")
+        for b in bands:
+            if b["to_base"] is not None and b["to_base"] <= b["from_base"]:
+                raise forms.ValidationError("Çdo fashë duhet të ketë 'deri' më të madh se 'nga'.")
+            if not 0 <= b["rate"] < 1:
+                raise forms.ValidationError("Norma shkruhet si thyesë, p.sh. 0.13 për 13%.")
+
+
+class TaxBandInline(admin.TabularInline):
+    model = TaxBand
+    formset = TaxBandFormSet
+    extra = 0
+    min_num = 1
 
 
 @admin.register(TaxYear)
 class TaxYearAdmin(admin.ModelAdmin):
-    list_display = ("year", "min_wage", "social_cap", "tax_free_up_to",
-                    "bracket_limit", "tax_rate_1", "tax_rate_2")
+    list_display = ("year", "is_active", "active_since", "min_wage", "social_cap", "tax_free_up_to", "bands_summary")
+    list_filter = ("is_active",)
+    readonly_fields = ("active_since",)
+    inlines = [TaxBandInline]
     fieldsets = (
-        (None, {"fields": ("year",)}),
+        (None, {"fields": ("year", "is_active", "active_since")}),
         ("Sigurimet", {"fields": ("min_wage", "social_cap", "social_employee",
                                   "social_employer", "health_employee", "health_employer")}),
-        ("Tatimi mbi të ardhurat (mujor)", {"fields": (
-            "tax_free_up_to", "mid_band_up_to", "deduction_mid", "deduction_high",
-            "bracket_limit", "tax_rate_1", "tax_rate_2")}),
+        ("Tatimi mbi të ardhurat (mujor, neni 22)", {"fields": (
+            "tax_free_up_to", "mid_band_up_to", "deduction_mid", "deduction_high")}),
+        ("Njoftimi në faqe për vitin e ri", {"fields": ("announcement", "source_url")}),
     )
+
+    @admin.display(description="Fashat")
+    def bands_summary(self, obj):
+        return "; ".join(str(b) for b in obj.bands.all())
 
 
 @admin.register(Subscriber)

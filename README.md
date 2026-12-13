@@ -25,7 +25,7 @@ Many workers in Albania do not know how their net salary is calculated, cannot t
   - An email with the subscriber's recalculated net salary when a new year's rates are added.
   - Every email has an unsubscribe link, plus a one-click `List-Unsubscribe` header. Unsubscribing deletes the record.
   - Only the email address, optional salary, confirmed flag and dates are stored.
-- **Rates editable in the Django admin:** one `TaxYear` row per year, no code change needed when the law changes.
+- **Rates editable in the Django admin:** one `TaxYear` row per year with its tax bands, no code change needed when the law changes. A new year can be prepared as inactive and switched on when the law is published.
 - **SEO:** favicon, Open Graph and Twitter cards with a share image, canonical URLs, `robots.txt` and `sitemap.xml`.
 
 ## How the calculation works (2026)
@@ -47,6 +47,10 @@ The minimum wage is 50,000 ALL/month.
 | 50,001 – 60,000 | 35,000 | 13% × (gross − 35,000) |
 | 60,001 – 200,000 | 30,000 | 13% × (gross − 30,000) |
 | above 200,000 | 30,000 | 22,100 + 23% × (gross − 200,000) |
+
+The tax bands are rows in a `TaxBand` table linked to each `TaxYear` (from / to monthly taxable base + rate), so any number of bands works. A `TaxYear` can be saved as **inactive** (`is_active = False`): it is ignored by every calculation until it is activated in the admin, and the "rates updated" email goes out when it is activated. Its `announcement` and `source_url` are shown as a note on every page during December of the previous year.
+
+**2027 (seeded inactive).** The 2027 fiscal package, passed by Parliament in November 2026, widens the 13% band to 300,000 ALL gross/month, applies 23% from 300,000 to 700,000 and adds 30% above 700,000. The bands are 13% up to a base of 270,000, 23% up to 670,000 and 30% above. The row is activated once the law is published in the Official Gazette.
 
 `net = gross − social − health − tax`.
 
@@ -74,7 +78,7 @@ calculator/
   payroll.py        # pure salary formulas (gross→net, net→gross)
   checker.py        # payslip checker and benefit/pension estimates
   emails.py         # double opt-in, reminders, rate-change emails
-  models.py         # TaxYear (rates per year), Subscriber
+  models.py         # TaxYear + TaxBand (rates and tax bands per year), Subscriber, tool settings per year
   management/commands/send_due_emails.py
   templates/calculator/ ...
 config/             # Django settings and URLs
