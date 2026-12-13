@@ -738,6 +738,17 @@ class MaternityViewTests(TestCase):
         self.assertContains(resp, 'type="date"')
         self.assertContains(self.client.get("/sitemap.xml"), "/leja-e-lindjes/</loc>")
 
+    def test_every_field_has_label_and_valid_describedby(self):
+        import re
+        html = self.client.get(self.url).content.decode()
+        form = html[html.index("<form"):html.index("</form>")]
+        ids = re.findall(r'<(?:input|select|textarea)[^>]*\bid="([^"]+)"', form)
+        labels = set(re.findall(r'<label[^>]*\bfor="([^"]+)"', form))
+        self.assertEqual(len(ids), 7)
+        self.assertEqual([i for i in ids if i not in labels], [])
+        for ref in re.findall(r'aria-describedby="([^"]+)"', form):
+            self.assertIn(f'id="{ref}"', form)
+
     def test_post_shows_result_notes_and_stores_nothing(self):
         counts = lambda: (TaxYear.objects.count(), MaternityYear.objects.count(), Subscriber.objects.count())
         before = counts()
