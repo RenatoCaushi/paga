@@ -295,13 +295,16 @@ class Deadline(models.Model):
 
 
 class NewsSource(models.Model):
-    """Një burim RSS për faqen 'Lajme për pagat'. Burimet zyrtare nuk filtrohen me fjalë kyçe."""
+    """Një burim RSS për faqen 'Lajme për pagat'."""
 
     name = models.CharField("Emri", max_length=80)
     feed_url = models.URLField("Adresa RSS", unique=True)
     is_official = models.BooleanField(
         "Burim zyrtar", default=False,
-        help_text="Institucion shtetëror: shfaqen të gjitha njoftimet, pa filtrin e fjalëve kyçe.")
+        help_text="Institucion shtetëror: lajmet marrin shenjën 'Burim zyrtar' dhe dalin te filtri 'Burime zyrtare'.")
+    skip_keyword_filter = models.BooleanField(
+        "Pa filtër fjalësh", default=False,
+        help_text="Shfaq të gjitha lajmet e këtij burimi, pa kontrolluar fjalët kyçe.")
     is_active = models.BooleanField("Aktiv", default=True)
     last_checked_at = models.DateTimeField("Kontrolluar së fundi", null=True, blank=True, editable=False)
     last_error = models.CharField("Gabimi i fundit", max_length=300, blank=True, editable=False)

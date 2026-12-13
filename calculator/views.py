@@ -193,7 +193,7 @@ def cron_refresh_news(request):
 def news(request):
     """Lajme për pagat: titulli, burimi, data, përmbledhje e shkurtër dhe lidhja te origjinali."""
     from .models import NewsItem, NewsSource
-    from .news import KEEP_DAYS, SHOW_ITEMS
+    from .news import KEEP_DAYS, PER_SOURCE_PER_DAY, limit_per_source_day
 
     official = request.GET.get("burimi") == "zyrtare"
     items = NewsItem.objects.select_related("source").filter(source__is_active=True)
@@ -201,7 +201,9 @@ def news(request):
         items = items.filter(source__is_official=True)
     checked = NewsSource.objects.filter(is_active=True).exclude(last_checked_at=None)
     return render(request, "calculator/news.html", {
-        "items": items[:SHOW_ITEMS],
+        "items": limit_per_source_day(items.iterator()),
+        "per_day": PER_SOURCE_PER_DAY,
+        "unfiltered": NewsSource.objects.filter(is_active=True, skip_keyword_filter=True),
         "official": official,
         "updated_at": checked.order_by("-last_checked_at").values_list("last_checked_at", flat=True).first(),
         "sources": NewsSource.objects.filter(is_active=True),

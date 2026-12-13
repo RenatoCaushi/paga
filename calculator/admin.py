@@ -144,8 +144,10 @@ class SelfEmployedYearAdmin(admin.ModelAdmin):
 
 @admin.register(NewsSource)
 class NewsSourceAdmin(admin.ModelAdmin):
-    list_display = ("name", "feed_url", "is_official", "is_active", "last_checked_at", "last_error")
-    list_filter = ("is_official", "is_active")
+    list_display = ("name", "feed_url", "is_official", "skip_keyword_filter", "is_active", "last_checked_at",
+                    "last_error")
+    list_editable = ("skip_keyword_filter", "is_active")
+    list_filter = ("is_official", "skip_keyword_filter", "is_active")
     readonly_fields = ("last_checked_at", "last_error")
 
 

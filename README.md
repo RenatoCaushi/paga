@@ -25,7 +25,9 @@ Many workers in Albania do not know how their net salary is calculated, cannot t
 - **"Lajme për pagat" (wage news)**: recent news about wages, tax, contributions, pensions and employment from RSS feeds. Official sources are DPT, ISSH and the Labour Inspectorate; the media sources are Monitor, Ekofin, Euronews Albania, BalkanWeb, Reporter.al and Panorama.
   - Each item shows only the title, source, date, a summary of at most 200 characters and a link to the original article. No images and no full text.
   - A filter switches between "Të gjitha" and "Burime zyrtare".
-  - Official sources are shown in full. Other sources are kept only when the title or summary matches a keyword. Keywords match whole words only, and "ë/e" and "ç/c" count as the same letter.
+  - Items are kept only when the title or summary matches a keyword. The exception is sources with the admin checkbox "Pa filtër fjalësh" (`skip_keyword_filter`, set for ISSH and the Labour Inspectorate), which are shown in full.
+  - The page shows at most 2 items per source per day, the newest ones, counted in Tirana time.
+  - Keywords match whole words only, and "ë/e" and "ç/c" count as the same letter.
   - A trailing `*` in a keyword matches words that start with it (`tatim*`). A keyword in capitals (`TAP`) matches only in capitals.
   - Items older than 60 days are deleted.
   - Sources (`NewsSource`) and keywords (`NewsKeyword`) are edited in the admin.

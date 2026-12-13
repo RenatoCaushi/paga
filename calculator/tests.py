@@ -1252,13 +1252,22 @@ class NewsKeywordTests(TestCase):
             self.assertIn(w, words)
         self.assertNotIn("e-Albania", words)
 
+    def test_seeded_filter_checkbox(self):
+        from .models import NewsSource
+        unfiltered = set(NewsSource.objects.filter(skip_keyword_filter=True).values_list("name", flat=True))
+        self.assertEqual(unfiltered, {"ISSH", "Inspektorati i Punës"})
+        dpt = NewsSource.objects.get(name="DPT – Tatimet")
+        self.assertTrue(dpt.is_official)
+        self.assertFalse(dpt.skip_keyword_filter)
+
 
 class NewsRefreshTests(TestCase):
     def setUp(self):
         from .models import NewsSource
         NewsSource.objects.all().delete()
         self.news = NewsSource.objects.create(name="Lajme", feed_url="https://news.example/feed/")
-        self.gov = NewsSource.objects.create(name="Zyra", feed_url="https://gov.example/feed/", is_official=True)
+        self.gov = NewsSource.objects.create(name="Zyra", feed_url="https://gov.example/feed/", is_official=True,
+                                             skip_keyword_filter=True)
         self.feeds = {self.news.feed_url: WP_RSS, self.gov.feed_url: OFFICIAL_RSS}
 
     def fetcher(self, url):
@@ -1276,13 +1285,35 @@ class NewsRefreshTests(TestCase):
         self.assertEqual(result["added"], 2)
         titles = set(NewsItem.objects.values_list("title", flat=True))
         self.assertIn("Rritet paga minimale – ja sa merr", titles)
-        self.assertIn("Njoftim për qëndrat e shërbimit", titles)        # zyrtar: pa filtër
+        self.assertIn("Njoftim për qëndrat e shërbimit", titles)        # "Pa filtër fjalësh"
         self.assertNotIn("Ndeshja e futbollit mbaroi barazim", titles)  # pa fjalë kyçe
         self.assertNotIn("Lajm i vjetër për pagat", titles)             # më i vjetër se 60 ditë
         self.assertEqual(self.refresh()["added"], 0)                     # pa dublikata
         item = NewsItem.objects.get(link="https://news.example/rritet-paga")
         self.assertEqual(item.summary, "Qeveria vendosi t’i rrisë pagat")
         self.assertEqual(item.source, self.news)
+
+    def test_official_source_is_filtered_unless_checkbox_set(self):
+        from .models import NewsItem
+        self.gov.skip_keyword_filter = False   # si DPT: zyrtar, por me filtër
+        self.gov.save()
+        self.refresh()
+        self.assertFalse(NewsItem.objects.filter(source=self.gov).exists())
+        self.feeds[self.gov.feed_url] = OFFICIAL_RSS.replace(b"Orari i ri i sportelit.", b"Afati i TAP.")
+        self.refresh()
+        self.assertTrue(NewsItem.objects.filter(source=self.gov).exists())
+
+    def test_migration_removes_stored_items_without_keywords(self):
+        import importlib
+        from django.apps import apps
+        from .models import NewsItem
+        self.gov.skip_keyword_filter = False
+        self.gov.save()
+        for i, title in enumerate(["Orari i sportelit", "Afati i TAP"]):
+            NewsItem.objects.create(source=self.gov, title=title, link=f"https://gov.example/{i}", published=NEWS_NOW)
+        NewsItem.objects.create(source=self.news, title="Ndeshja", link="https://news.example/x", published=NEWS_NOW)
+        importlib.import_module("calculator.migrations.0019_news_skip_keyword_filter").forwards(apps, None)
+        self.assertEqual(list(NewsItem.objects.values_list("title", flat=True)), ["Afati i TAP"])
 
     def test_broken_feed_does_not_stop_others(self):
         from .models import NewsItem, NewsSource
@@ -1366,10 +1397,39 @@ class NewsPageTests(TestCase):
         self.media.is_active = False
         self.media.save()
         self.assertNotContains(self.client.get(reverse("news")), "Paga mesatare u rrit")
-        for i in range(40):
+        for i in range(40):  # 2 në ditë, që kufiri ditor të mos ndikojë
             NewsItem.objects.create(source=self.gov, title=f"N{i}", link=f"https://g.example/{i}",
-                                    published=NEWS_NOW - timedelta(days=2))
+                                    published=NEWS_NOW - timedelta(days=2 + i // 2))
         self.assertEqual(len(self.client.get(reverse("news")).context["items"]), 30)
+
+    def test_at_most_two_per_source_per_day_newest_kept(self):
+        from .models import NewsItem
+        for h in range(1, 5):  # 4 lajme të tjera nga Monitor të njëjtën ditë
+            NewsItem.objects.create(source=self.media, title=f"Monitor {h}", link=f"https://m.example/{h}",
+                                    published=NEWS_NOW - timedelta(hours=h))
+        NewsItem.objects.create(source=self.media, title="Monitor dje", link="https://m.example/dje",
+                                published=NEWS_NOW - timedelta(days=1, hours=1))
+        resp = self.client.get(reverse("news"))
+        titles = [i.title for i in resp.context["items"]]
+        self.assertEqual(titles, ["Paga mesatare u rrit", "Monitor 1", "Pragu i TVSH ndryshon", "Monitor dje"])
+        self.assertContains(resp, "deri në 2 lajme për burim në ditë")
+
+    def test_day_is_counted_in_tirana_time(self):
+        from .models import NewsItem
+        from .news import limit_per_source_day
+        tz = timezone.get_current_timezone()
+        late = timezone.make_aware(timezone.datetime(2026, 12, 10, 23, 30), tz)
+        for i, when in enumerate([late, late - timedelta(hours=1), late + timedelta(hours=1)]):
+            NewsItem.objects.create(source=self.media, title=f"T{i}", link=f"https://m.example/t{i}", published=when)
+        items = NewsItem.objects.filter(title__startswith="T").order_by("-published")
+        # 00:30 i 11 dhjetorit është ditë tjetër, ndaj shfaqen të treja
+        self.assertEqual([i.title for i in limit_per_source_day(items)], ["T2", "T0", "T1"])
+        self.assertEqual(len(limit_per_source_day(items, per_day=1)), 2)
+
+    def test_note_lists_unfiltered_sources(self):
+        self.gov.skip_keyword_filter = True
+        self.gov.save()
+        self.assertContains(self.client.get(reverse("news")), "nga DPT – Tatimet shfaqen të gjitha")
 
     def test_empty_menu_sitemap_and_admin(self):
         from django.contrib.auth.models import User

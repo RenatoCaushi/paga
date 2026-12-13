@@ -47,8 +47,9 @@
   </div>
 
   <p class="note" style="padding:0 4px">Tregojmë vetëm titullin, burimin, datën dhe një përmbledhje të shkurtër; artikulli i plotë
-    lexohet te burimi origjinal. Lajmet e burimeve zyrtare shfaqen të gjitha, të tjerat vetëm kur flasin për pagat, tatimet,
-    sigurimet ose punësimin. Lajmet fshihen pas {{ keep_days }} ditësh.
+    lexohet te burimi origjinal. Shfaqen vetëm lajmet që flasin për pagat, tatimet, sigurimet, pensionet ose punësimin{% if unfiltered %}
+    (nga {% for s in unfiltered %}{{ s.name }}{% if not forloop.last %} dhe {% endif %}{% endfor %} shfaqen të gjitha){% endif %};
+    deri në {{ per_day }} lajme për burim në ditë. Lajmet fshihen pas {{ keep_days }} ditësh.
     {% if sources %}Burimet: {% for s in sources %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
 
   <p class="based-on"><b>Bazuar në:</b>

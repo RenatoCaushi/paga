@@ -17,6 +17,7 @@ from django.utils import timezone
 
 KEEP_DAYS = 60
 SHOW_ITEMS = 30
+PER_SOURCE_PER_DAY = 2  # që një burim i vetëm të mos e mbushë faqen
 SUMMARY_MAX = 200
 TIMEOUT = 8            # sekonda për burim; burimet lexohen paralelisht
 MAX_BYTES = 3_000_000  # mos lexo feed-e gjigante
@@ -148,6 +149,23 @@ def fetch(url):
         return resp.read(MAX_BYTES)
 
 
+# --- Shfaqja ---
+
+def limit_per_source_day(items, per_day=PER_SOURCE_PER_DAY, total=SHOW_ITEMS):
+    """Nga lajmet e renditura më të rejat në fillim, mban deri në `per_day` për
+    burim në ditë (ora e Tiranës) dhe gjithsej deri në `total`."""
+    seen, out = {}, []
+    for item in items:
+        key = (item.source_id, timezone.localdate(item.published))
+        if seen.get(key, 0) >= per_day:
+            continue
+        seen[key] = seen.get(key, 0) + 1
+        out.append(item)
+        if len(out) >= total:
+            break
+    return out
+
+
 # --- Rifreskimi (thirret nga /cron/refresh-news/) ---
 
 def refresh_news(now=None, fetcher=None):
@@ -175,7 +193,7 @@ def refresh_news(now=None, fetcher=None):
             if published < oldest:
                 continue
             summary_full = clean_summary(it["text"], limit=10_000)
-            if not source.is_official and not matches(f"{it['title']} {summary_full}", patterns):
+            if not source.skip_keyword_filter and not matches(f"{it['title']} {summary_full}", patterns):
                 continue
             _, created = NewsItem.objects.get_or_create(link=it["link"], defaults={
                 "source": source, "title": it["title"], "published": published,
