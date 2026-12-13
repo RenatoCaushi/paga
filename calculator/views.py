@@ -1,5 +1,8 @@
 from django.shortcuts import render
+from django.utils.cache import add_never_cache_headers
 
+from .checker import check_payslip
+from .forms import PayslipForm
 from .payroll import MAX_GROSS, get_rates, gross_to_net, min_net, net_to_gross
 
 
@@ -46,3 +49,24 @@ def index(request):
         "min_wage": min_wage,
         "rates": rates,
     })
+
+
+def payslip(request):
+    """'A është e saktë paga ime?' – POST që shifrat të mos dalin në URL/log;
+    asgjë nuk ruhet në databazë."""
+    rates = get_rates()
+    check = None
+    if request.method == "POST":
+        form = PayslipForm(request.POST, min_wage=rates["min_wage"])
+        if form.is_valid():
+            check = check_payslip(rates=rates, **form.cleaned_data)
+    else:
+        form = PayslipForm(min_wage=rates["min_wage"])
+
+    response = render(request, "calculator/payslip.html", {
+        "form": form,
+        "check": check,
+        "rates": rates,
+    })
+    add_never_cache_headers(response)
+    return response

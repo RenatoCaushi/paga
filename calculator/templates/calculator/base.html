@@ -1,0 +1,60 @@
+{% load humanize %}<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Llogaritësi i Pagës në Shqipëri {{ rates.year }} · Bruto në Neto{% endblock %}</title>
+  <meta name="description" content="{% block description %}Llogarit pagën neto nga bruto në Shqipëri: sigurimet shoqërore, shëndetësore dhe tatimi mbi të ardhurat, sipas normave të {{ rates.year }}.{% endblock %}">
+  {% block head %}{% endblock %}
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1c1e21; }
+    header { background: #0b3d2e; color: #fff; padding: 18px 24px; }
+    header h1 { margin: 0; font-size: 22px; }
+    header p { margin: 4px 0 0; opacity: .85; font-size: 14px; }
+    nav { max-width: 900px; margin: 0 auto; padding: 10px 16px 0; display: flex; gap: 16px; flex-wrap: wrap; }
+    nav a { color: #0b3d2e; font-weight: 600; text-decoration: none; }
+    nav a.active { text-decoration: underline; }
+    main { max-width: 900px; margin: 0 auto; padding: 16px; }
+    .card { background: #fff; border-radius: 8px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 16px; }
+    form.inline { display: flex; gap: 10px; flex-wrap: wrap; }
+    input[type=text], input[type=email] { flex: 1; min-width: 200px; padding: 12px; font-size: 18px; border: 1px solid #ccd0d5; border-radius: 6px; box-sizing: border-box; }
+    button { padding: 12px 20px; font-size: 16px; background: #0b3d2e; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+    .error, .errorlist { color: #c0392b; margin-top: 6px; }
+    .errorlist { list-style: none; padding: 0; }
+    .net { font-size: 34px; font-weight: 700; color: #0b3d2e; }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 720px) { .grid { grid-template-columns: 1fr 1fr; } }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { padding: 8px 4px; border-bottom: 1px solid #eceef0; text-align: left; }
+    td.num, th.num, td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+    .total td { font-weight: 700; border-top: 2px solid #1c1e21; }
+    .note { font-size: 13px; color: #555; line-height: 1.5; }
+    .ok { color: #1e8449; font-weight: 600; }
+    .bad { color: #c0392b; font-weight: 600; }
+    .warn { background: #fff4e5; border-left: 4px solid #f39c12; }
+    .good { background: #eafaf1; border-left: 4px solid #1e8449; }
+    footer { max-width: 900px; margin: 0 auto; padding: 0 16px 24px; font-size: 13px; color: #555; }
+    footer a { color: #0b3d2e; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Llogaritësi i Pagës · Shqipëri {{ rates.year }}</h1>
+    <p>{% block tagline %}Nga paga bruto te paga neto, me sigurimet dhe tatimin{% endblock %}</p>
+  </header>
+  <nav>
+    <a href="{% url 'index' %}" {% if request.resolver_match.url_name == 'index' %}class="active"{% endif %}>Llogarit pagën</a>
+    <a href="{% url 'payslip' %}" {% if request.resolver_match.url_name == 'payslip' %}class="active"{% endif %}>A është e saktë paga ime?</a>
+    {% block extra_nav %}{% endblock %}
+  </nav>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer>
+    {% block footer %}Rezultatet janë vetëm informative. Për vendime zyrtare konsultohu me një kontabilist ose me institucionet përkatëse.{% endblock %}
+  </footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

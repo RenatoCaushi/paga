@@ -1,45 +1,13 @@
+{% extends "calculator/base.html" %}
 {% load humanize %}
-<!DOCTYPE html>
-<html lang="sq">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Llogaritësi i Pagës në Shqipëri 2026 · Bruto në Neto</title>
-  <meta name="description" content="Llogarit pagën neto nga bruto në Shqipëri: sigurimet shoqërore, shëndetësore dhe tatimi mbi të ardhurat, sipas normave të 2026.">
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 0; background: #f4f5f7; color: #1c1e21; }
-    header { background: #0b3d2e; color: #fff; padding: 18px 24px; }
-    header h1 { margin: 0; font-size: 22px; }
-    header p { margin: 4px 0 0; opacity: .85; font-size: 14px; }
-    main { max-width: 900px; margin: 0 auto; padding: 16px; }
-    .card { background: #fff; border-radius: 8px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 16px; }
-    form { display: flex; gap: 10px; flex-wrap: wrap; }
-    input { flex: 1; min-width: 200px; padding: 12px; font-size: 18px; border: 1px solid #ccd0d5; border-radius: 6px; }
-    button { padding: 12px 20px; font-size: 16px; background: #0b3d2e; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
-    .error { color: #c0392b; margin-top: 10px; }
-    .net { font-size: 34px; font-weight: 700; color: #0b3d2e; }
-    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
-    @media (min-width: 720px) { .grid { grid-template-columns: 1fr 1fr; } }
-    table { width: 100%; border-collapse: collapse; }
-    td { padding: 8px 4px; border-bottom: 1px solid #eceef0; }
-    td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
-    .total td { font-weight: 700; border-top: 2px solid #1c1e21; }
-    .note { font-size: 13px; color: #555; line-height: 1.5; }
-  </style>
-</head>
-<body>
-  <header>
-    <h1>Llogaritësi i Pagës · Shqipëri 2026</h1>
-    <p>Nga paga bruto te paga neto, me sigurimet dhe tatimin</p>
-  </header>
 
-  <main>
+{% block content %}
     <div class="card">
-            <form method="get">
+      <form method="get" class="inline">
         <div style="width:100%">
-          <label><input type="radio" name="mode" value="gross" {% if mode == 'gross' %}checked{% endif %} style="flex:none;min-width:0;padding:0"> Kam pagën bruto</label>
+          <label><input type="radio" name="mode" value="gross" {% if mode == 'gross' %}checked{% endif %}> Kam pagën bruto</label>
           &nbsp;&nbsp;
-          <label><input type="radio" name="mode" value="net" {% if mode == 'net' %}checked{% endif %} style="flex:none;min-width:0;padding:0"> Kam pagën neto</label>
+          <label><input type="radio" name="mode" value="net" {% if mode == 'net' %}checked{% endif %}> Kam pagën neto</label>
         </div>
         <input type="text" name="amount" value="{{ amount_value }}" placeholder="Paga mujore (lekë), p.sh. 100000" inputmode="numeric" autofocus>
         <button type="submit">Llogarit</button>
@@ -87,8 +55,9 @@
       Mbi bazën që mbetet: 13% deri në {{ rates.bracket_limit|intcomma }} lekë dhe 23% mbi të.<br>
       <b>Kujdes:</b> Rezultati është vetëm informativ dhe bazohet në normat e {{ rates.year }}. Për vendime zyrtare, konsultohu me një kontabilist ose me Drejtorinë e Përgjithshme të Tatimeve.
     </div>
-  </main>
+{% endblock %}
 
+{% block scripts %}
   {% if result %}
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script>
@@ -104,5 +73,4 @@
     });
   </script>
   {% endif %}
-</body>
-</html>
+{% endblock %}

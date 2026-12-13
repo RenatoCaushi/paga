@@ -1,0 +1,128 @@
+{% extends "calculator/base.html" %}
+{% load humanize %}
+
+{% block title %}A është e saktë paga ime? · Kontrollo listëpagesën {{ rates.year }}{% endblock %}
+{% block description %}Kontrollo nëse sigurimet dhe tatimi në listëpagesën tënde janë sipas ligjit dhe sa humbet në pension nëse një pjesë e pagës paguhet cash pa u deklaruar.{% endblock %}
+{% block tagline %}Kontrollo listëpagesën dhe shiko çfarë humbet nëse paga nuk deklarohet plotësisht{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2 style="margin-top:0">A është e saktë paga ime?</h2>
+    <p class="note">Shkruaj shifrat mujore nga listëpagesa. Fushat me (opsionale) mund t'i lësh bosh.
+      <b>Asnjë shifër nuk ruhet</b> – llogaritja bëhet vetëm për këtë faqe dhe nuk kërkohet llogari.</p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% for field in form %}
+        <p>
+          <label for="{{ field.id_for_label }}"><b>{{ field.label }}</b>{% if not field.field.required %} (opsionale){% endif %}</label><br>
+          {{ field }}
+          {{ field.errors }}
+        </p>
+      {% endfor %}
+      <button type="submit">Kontrollo</button>
+    </form>
+  </div>
+
+  {% if check %}
+  {# a) Kontributet dhe tatimi #}
+  <div class="card {% if check.rows_entered %}{% if check.rows_ok %}good{% else %}warn{% endif %}{% endif %}">
+    <h3 style="margin-top:0">1. Sigurimet dhe tatimi sipas ligjit</h3>
+    <p>Për pagë bruto <b>{{ check.law.gross|intcomma }} lekë</b>, ligji ({{ rates.year }}) kërkon:</p>
+    <table>
+      <tr><th></th><th class="num">Sipas ligjit</th><th class="num">Në listëpagesë</th><th class="num">Diferenca</th></tr>
+      {% for row in check.rows %}
+      <tr>
+        <td>{{ row.label }}</td>
+        <td class="num">{{ row.expected|intcomma }}</td>
+        <td class="num">{% if row.on_payslip is not None %}{{ row.on_payslip|floatformat:0|intcomma }}{% else %}–{% endif %}</td>
+        <td class="num">
+          {% if row.status == "ok" %}<span class="ok">✓ në rregull</span>
+          {% elif row.status == "over" %}<span class="bad">+{{ row.diff|intcomma }} më shumë</span>
+          {% elif row.status == "under" %}<span class="bad">{{ row.diff|intcomma }} më pak</span>
+          {% else %}–{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      <tr class="total"><td>Paga neto sipas ligjit</td><td class="num">{{ check.law.net|intcomma }}</td><td></td><td></td></tr>
+    </table>
+    {% if check.rows_entered and not check.rows_ok %}
+      <p class="note">Diferenca të vogla (1–2 lekë) vijnë nga rrumbullakimi. Për diferenca më të mëdha, kërko shpjegim nga punëdhënësi:
+        mund të ketë shtesa, orë shtesë ose zbritje që nuk janë në pagën bazë. Nëse paguhen <i>më pak</i> sigurime se ligji, periudha jote e sigurimit regjistrohet me pagë më të ulët.</p>
+    {% endif %}
+  </div>
+
+  {# b) dhe c) Paga reale kundrejt pagës së deklaruar #}
+  {% with r=check.received %}
+  {% if r %}
+    {% if r.status == "match" %}
+      <div class="card good">
+        <h3 style="margin-top:0">2. Paga që merr</h3>
+        <p>Merr <b>{{ r.amount|intcomma }} lekë</b>, që përputhet me neto e pagës së deklaruar ({{ r.expected_net|intcomma }} lekë). Paga jote duket e deklaruar plotësisht.</p>
+      </div>
+    {% elif r.status == "less" %}
+      <div class="card warn">
+        <h3 style="margin-top:0">2. Merr më pak se sa duhet</h3>
+        <p>Merr <b>{{ r.amount|intcomma }} lekë</b>, por neto e pagës së deklaruar është <b>{{ r.expected_net|intcomma }} lekë</b>
+          ({{ r.gap_net|intcomma }} lekë). Nëse nuk ka zbritje të tjera të ligjshme (p.sh. paradhënie, ushqim, gjobë me vendim), kjo mund të jetë shkelje e Kodit të Punës.</p>
+      </div>
+    {% else %}
+      <div class="card warn">
+        <h3 style="margin-top:0">2. Një pjesë e pagës nuk deklarohet</h3>
+        <p>Merr <b>{{ r.amount|intcomma }} lekë</b> në muaj, por në listëpagesë deklarohen vetëm <b>{{ check.law.gross|intcomma }} lekë bruto</b>
+          (neto {{ r.expected_net|intcomma }}). Që të merrje ligjërisht {{ r.amount|intcomma }} lekë neto, paga bruto duhet të ishte rreth
+          <b>{{ r.real_gross|intcomma }} lekë</b>. Rreth <b>{{ r.undeclared_gross|intcomma }} lekë bruto në muaj</b> nuk deklarohen.</p>
+
+        <p><b>Çfarë humbet ti:</b></p>
+        <ul>
+          <li><b>Pension më i ulët.</b> Pensioni llogaritet nga paga e deklaruar. Çdo muaj paguhen rreth
+            <b>{{ r.lost_social_monthly|intcomma }} lekë</b> më pak sigurime shoqërore për ty (pjesa jote + e punëdhënësit){% if r.capped %}, deri në tavanin prej {{ rates.social_cap|intcomma }} lekë{% endif %}.</li>
+          <li><b>Leja e lindjes (barrëlindja)</b> llogaritet nga paga neto e deklaruar e 12 muajve të fundit:
+            {% for pct, amount in r.maternity %}rreth <b>{{ amount|intcomma }} lekë/muaj më pak</b> në periudhën me {{ pct }}%{% if not forloop.last %}, dhe {% endif %}{% endfor %}.</li>
+          <li><b>Pagesa për sëmundje (raporti mjekësor)</b> nga dita e 15-të llogaritet nga paga neto e deklaruar e 6 muajve të fundit:
+            {% for pct, amount in r.sick %}rreth <b>{{ amount|intcomma }} lekë/muaj më pak</b> me {{ pct }}%{% if not forloop.last %} ose {% endif %}{% endfor %}
+            (70% deri në 10 vite sigurim, 80% mbi 10 vite).</li>
+          <li><b>Papunësia.</b> Pagesa e papunësisë është shumë fikse (e lidhur me pagën minimale), jo me pagën tënde, por përfitohet vetëm nëse ke periudhë sigurimi të deklaruar.
+            Nëse puna nuk deklarohet fare, mund ta humbasësh krejt të drejtën.</li>
+          <li><b>Kredi dhe vërtetime.</b> Bankat dhe ambasadat shohin vetëm pagën e deklaruar.</li>
+        </ul>
+      </div>
+
+      {# c) Vlerësimi i pensionit #}
+      <div class="card">
+        <h3 style="margin-top:0">3. Sa më pak pension? (VLERËSIM)</h3>
+        <p>Nëse kjo situatë vazhdon, pensioni yt mujor do të ishte afërsisht kaq më i ulët:</p>
+        <table>
+          <tr><th>Vite me pagë të padeklaruar</th><th class="num">Pension më pak në muaj</th></tr>
+          {% for years, amount in r.pension %}
+          <tr><td>{{ years }} vite</td><td class="num"><b>{{ amount|intcomma }} lekë</b></td></tr>
+          {% endfor %}
+        </table>
+        <p class="note"><b>Si llogaritet:</b> sipas ligjit 7703/1993 (neni 32), pensioni = shuma bazë + <b>1% për çdo vit sigurimi × baza mesatare e pagës së deklaruar</b>.
+          Shuma bazë nuk varet nga paga, kështu që diferenca është 1% × vite × {{ r.insured_gap|intcomma }} lekë (paga e padeklaruar, deri në tavanin e kontributeve).<br>
+          <b>Kujdes: ky është vetëm një vlerësim i thjeshtuar</b>, në lekët e sotme. Nuk merr parasysh indeksimin e pagave dhe pensioneve, moshën e daljes në pension,
+          vitet e nevojshme të sigurimit, pensionin minimal (pensioni nuk mund të jetë më i ulët se pensioni social) apo ndryshimet e ligjit.
+          Për llogaritjen zyrtare drejtohu te <a href="https://www.issh.gov.al/pensioni-i-pleqerise/" target="_blank" rel="noopener">Instituti i Sigurimeve Shoqërore (ISSH)</a>.</p>
+      </div>
+    {% endif %}
+  {% endif %}
+  {% endwith %}
+  {% endif %}
+
+  {# d) Çfarë mund të bësh #}
+  <div class="card">
+    <h3 style="margin-top:0">Çfarë mund të bësh</h3>
+    <ol>
+      <li><b>Kontrollo kontributet e tua.</b> Në <a href="https://e-albania.al/" target="_blank" rel="noopener">e-Albania</a> kërko shërbimin
+        “Vërtetim për pagimin e kontributeve për individin” dhe shiko për çdo muaj pagën e deklaruar dhe kontributet e paguara.</li>
+      <li><b>Fol me punëdhënësin.</b> Kërko listëpagesën me shkrim dhe pyet për çdo diferencë. Shumë gabime rregullohen kështu.</li>
+      <li><b>Drejtohu Inspektoratit të Punës.</b> <a href="https://inspektoriatipunes.gov.al/" target="_blank" rel="noopener">Inspektorati Shtetëror i Punës dhe Shërbimeve Shoqërore</a>
+        pranon ankesa për paga të padeklaruara ose të papaguara.</li>
+      <li><b>Pyet ISSH-në për pensionin.</b> Informacion zyrtar për pensionin dhe përfitimet: <a href="https://www.issh.gov.al/" target="_blank" rel="noopener">issh.gov.al</a>.</li>
+    </ol>
+  </div>
+
+  <div class="card note">
+    Kontrolli përdor normat e {{ rates.year }} (sigurimet deri në tavanin prej {{ rates.social_cap|intcomma }} lekë, tatimi sipas Ligjit 29/2023).
+    Rezultatet janë informative, jo këshillë ligjore.
+  </div>
+{% endblock %}
