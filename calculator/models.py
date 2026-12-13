@@ -217,6 +217,10 @@ class SelfEmployedYear(models.Model):
     health_base_multiplier = models.PositiveIntegerField("Baza shëndetësore = paga minimale ×", default=2)
     vat_threshold = models.PositiveBigIntegerField("Pragu i regjistrimit në TVSH (lekë/vit)", default=10_000_000)
     vat_rate = models.DecimalField("Norma e TVSH", max_digits=5, decimal_places=4, default=Decimal("0.20"))
+    vat_rate_is_active = models.BooleanField(
+        "Norma e TVSH aktive", default=True,
+        help_text="Aktivizoje vetëm kur ligji është botuar në Fletoren Zyrtare. Deri atëherë përdoret norma "
+                  "e vitit të fundit aktiv dhe kjo shfaqet si 'pritet'.")
     one_client_pct = models.PositiveIntegerField("Neni 12: % nga një klient", default=80)
     few_clients_pct = models.PositiveIntegerField("Neni 12: % nga pak klientë", default=90)
     few_clients_count = models.PositiveIntegerField("Neni 12: më pak se (klientë)", default=3)
@@ -235,12 +239,20 @@ class SelfEmployedYear(models.Model):
         return f"I vetëpunësuar {self.year}"
 
     def as_rules(self):
+        """`vat_rate` = norma në fuqi; kur norma e këtij viti s'është aktive, merret ajo e vitit të fundit
+        aktiv dhe norma e re jepet te `pending_vat_rate`."""
         out = {}
         for f in self._meta.fields:
-            if f.name in ("id", "created_at"):
+            if f.name in ("id", "created_at", "vat_rate_is_active"):
                 continue
             v = getattr(self, f.name)
             out[f.name] = float(v) if isinstance(v, Decimal) else v
+        out["pending_vat_rate"] = None
+        if not self.vat_rate_is_active:
+            prev = (SelfEmployedYear.objects.filter(year__lt=self.year, vat_rate_is_active=True)
+                    .order_by("-year").values_list("vat_rate", flat=True).first())
+            out["pending_vat_rate"] = out["vat_rate"]
+            out["vat_rate"] = float(prev) if prev is not None else 0.20
         return out
 
 

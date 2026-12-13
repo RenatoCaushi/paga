@@ -26,6 +26,7 @@ DEFAULT_SELF_EMPLOYED = {
     "health_base_multiplier": 2,
     "vat_threshold": 10_000_000,
     "vat_rate": 0.20,
+    "pending_vat_rate": None,  # norma e miratuar, por ende joaktive (pret Fletoren Zyrtare)
     "one_client_pct": 80,
     "few_clients_pct": 90,
     "few_clients_count": 3,

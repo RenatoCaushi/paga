@@ -106,14 +106,14 @@ class NoticeYearAdmin(admin.ModelAdmin):
 @admin.register(SelfEmployedYear)
 class SelfEmployedYearAdmin(admin.ModelAdmin):
     list_display = ("year", "zero_tax_turnover", "zero_tax_until", "social_rate", "health_rate",
-                    "vat_threshold", "vat_rate")
+                    "vat_threshold", "vat_rate", "vat_rate_is_active")
     fieldsets = (
         (None, {"fields": ("year",)}),
         ("Tatimi mbi të ardhurat (Ligji 29/2023, nenet 24 dhe 69)", {"fields": (
             "zero_tax_turnover", "zero_tax_until", "business_band_limit", "business_rate_1", "business_rate_2")}),
         ("Kontributet (VKM 77/2015; si thyesë: 0.23 = 23%)", {"fields": (
             "social_rate", "health_rate", "health_base_multiplier")}),
-        ("TVSH", {"fields": ("vat_threshold", "vat_rate")}),
+        ("TVSH", {"fields": ("vat_threshold", "vat_rate", "vat_rate_is_active")}),
         ("Punësim i fshehur (neni 12/1/ç)", {"fields": ("one_client_pct", "few_clients_pct", "few_clients_count")}),
         ("Shpenzime të supozuara (neni 14)", {"fields": ("deemed_expense_turnover", "deemed_expense_pct")}),
     )

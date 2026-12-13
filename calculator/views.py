@@ -284,7 +284,10 @@ def self_employed(request):
         "pct": {k: pct(rules[k]) for k in ("business_rate_1", "business_rate_2", "social_rate", "health_rate",
                                            "vat_rate", "deemed_expense_pct")},
         "next_vat_pct": pct(nxt["vat_rate"]) if nxt else None,
-        "next_rules": nxt if nxt and (nxt["vat_threshold"], nxt["vat_rate"]) != (rules["vat_threshold"], rules["vat_rate"]) else None,
+        "next_rules": nxt if nxt and (nxt["vat_threshold"] != rules["vat_threshold"]
+                                      or nxt["vat_rate"] != rules["vat_rate"] or nxt["pending_vat_rate"]) else None,
+        "pending_vat_pct": pct(rules["pending_vat_rate"]) if rules["pending_vat_rate"] else None,
+        "next_pending_vat_pct": pct(nxt["pending_vat_rate"]) if nxt and nxt["pending_vat_rate"] else None,
         "rates": rates,
         "page_title": page_title("I vetëpunësuar / freelancer"),
         "page_description": "Sa paguan një i vetëpunësuar ose freelancer në Shqipëri: sigurimet, tatimi 0% deri në "

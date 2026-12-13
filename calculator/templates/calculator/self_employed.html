@@ -102,9 +102,12 @@
     mbi të, {{ pct.business_rate_1 }}% e fitimit deri në {{ rules.business_band_limit|intcomma }} dhe {{ pct.business_rate_2 }}% mbi të.
     Sigurime: {{ pct.social_rate }}% mbi pagën e deklaruar dhe {{ pct.health_rate }}% mbi {{ rules.health_base_multiplier }}-fishin e pagës minimale.
     TVSH: regjistrim mbi {{ rules.vat_threshold|intcomma }} lekë në vit, norma {{ pct.vat_rate }}%.
-    {% if next_rules %}<br><b>Nga 1 janari {{ next_rules.year }}:</b> pragu i TVSH bëhet {{ next_rules.vat_threshold|intcomma }} lekë dhe norma {{ next_vat_pct }}%
-      (pragu me VKM 822/2026; norma sipas paketës fiskale të miratuar nga Kuvendi, pas botimit në Fletoren Zyrtare).
-      Nëse në {{ rules.year }} i ke kaluar {{ next_rules.vat_threshold|intcomma }} lekë, pyet Drejtorinë e Tatimeve nëse duhet të regjistrohesh.{% endif %}
+    {% if pending_vat_pct %}Norma {{ pending_vat_pct }}% është miratuar nga Kuvendi dhe zbatohet pas botimit në Fletoren Zyrtare.{% endif %}
+    {% if next_rules %}<br><b>Nga 1 janari {{ next_rules.year }}:</b>
+      {% if next_rules.vat_threshold != rules.vat_threshold %}pragu i TVSH bëhet {{ next_rules.vat_threshold|intcomma }} lekë (VKM 822/2026).{% endif %}
+      {% if next_pending_vat_pct %}Norma e TVSH pritet të bëhet {{ next_pending_vat_pct }}%, pas botimit të paketës fiskale në Fletoren Zyrtare.
+      {% elif next_rules.vat_rate != rules.vat_rate %}Norma e TVSH bëhet {{ next_vat_pct }}%.{% endif %}
+      {% if next_rules.vat_threshold != rules.vat_threshold %}Nëse në {{ rules.year }} i ke kaluar {{ next_rules.vat_threshold|intcomma }} lekë, pyet Drejtorinë e Tatimeve nëse duhet të regjistrohesh.{% endif %}{% endif %}
     <br>Me qarkullim deri në {{ rules.deemed_expense_turnover|intcomma }} lekë mund të zgjedhësh shpenzime të supozuara {{ pct.deemed_expense_pct }}% në vend të faturave (neni 14);
     sa kohë vlen norma 0%, kjo nuk ndryshon tatimin.
     <br>Pjesëtarët e familjes që punojnë pa pagë me ty paguajnë sigurime mbi pagën minimale. Të vetëpunësuarit në bujqësi kanë rregulla të veçanta dhe nuk llogariten këtu.

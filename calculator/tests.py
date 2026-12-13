@@ -908,6 +908,30 @@ class _Dec2026(date):
         return date(2026, 12, 13)
 
 
+class _Jan2027(date):
+    @classmethod
+    def today(cls):
+        return date(2027, 1, 15)
+
+
+@mock.patch("calculator.selfemployed.date", _Jan2027)
+class SelfEmployed2027ViewTests(TestCase):
+    """Në 2027: pragu 5M automatik; TVSH 20% derisa të aktivizohet 21% në admin."""
+    url = reverse_lazy("self_employed")
+
+    def test_inactive_rate_keeps_20_percent(self):
+        resp = self.client.post(self.url, {"income": "6,000,000"})
+        self.assertContains(resp, "pragun prej 5,000,000 lekë")
+        self.assertContains(resp, "të faturosh me 20% TVSH")
+        self.assertContains(resp, "Norma 21% është miratuar nga Kuvendi dhe zbatohet pas botimit")
+
+    def test_activated_rate_is_used(self):
+        SelfEmployedYear.objects.filter(year=2027).update(vat_rate_is_active=True)
+        resp = self.client.post(self.url, {"income": "6,000,000"})
+        self.assertContains(resp, "të faturosh me 21% TVSH")
+        self.assertNotContains(resp, "zbatohet pas botimit")
+
+
 class SelfEmployedCalcTests(TestCase):
     def calc(self, **kw):
         args = {"income": 2_400_000, "r": DEFAULT_SELF_EMPLOYED, "rates": DEFAULT_RATES,
@@ -963,8 +987,17 @@ class SelfEmployedCalcTests(TestCase):
         r26 = SelfEmployedYear.objects.get(year=2026).as_rules()
         self.assertEqual(r26, DEFAULT_SELF_EMPLOYED)
         r27 = next_year_rules(2026)
-        self.assertEqual((r27["vat_threshold"], r27["vat_rate"]), (5_000_000, 0.21))
+        # Pragu 5M është automatik; norma 21% pret aktivizimin, deri atëherë vlen 20%.
+        self.assertEqual((r27["vat_threshold"], r27["vat_rate"], r27["pending_vat_rate"]), (5_000_000, 0.20, 0.21))
         self.assertEqual(r27["zero_tax_turnover"], 14_000_000)
+
+    def test_vat_rate_switch(self):
+        y = SelfEmployedYear.objects.get(year=2027)
+        self.assertFalse(y.vat_rate_is_active)
+        y.vat_rate_is_active = True
+        y.save()
+        r27 = next_year_rules(2026)
+        self.assertEqual((r27["vat_rate"], r27["pending_vat_rate"]), (0.21, None))
 
 
 @mock.patch("calculator.selfemployed.date", _Dec2026)
@@ -976,7 +1009,8 @@ class SelfEmployedViewTests(TestCase):
         self.assertContains(resp, "<title>I vetëpunësuar / freelancer · Llogaritësi i Pagës · Shqipëri</title>")
         self.assertContains(resp, 'class="active">I vetëpunësuar</a>')
         self.assertContains(resp, "Bazuar në:")
-        self.assertContains(resp, "Nga 1 janari 2027:</b> pragu i TVSH bëhet 5,000,000 lekë dhe norma 21%")
+        self.assertContains(resp, "pragu i TVSH bëhet 5,000,000 lekë (VKM 822/2026)")
+        self.assertContains(resp, "Norma e TVSH pritet të bëhet 21%, pas botimit")
         self.assertContains(resp, "3.4%")
         self.assertContains(self.client.get("/sitemap.xml"), "/i-vetepunesuar/</loc>")
 
