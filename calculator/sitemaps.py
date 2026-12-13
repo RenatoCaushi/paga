@@ -7,10 +7,10 @@ class StaticViewSitemap(Sitemap):
     changefreq = "monthly"
 
     def items(self):
-        return ["index", "payslip", "overtime", "privacy"]
+        return ["index", "payslip", "overtime", "notice", "privacy"]
 
     def location(self, item):
         return reverse(item)
 
     def priority(self, item):
-        return {"index": 1.0, "payslip": 0.8, "overtime": 0.8}.get(item, 0.3)
+        return {"index": 1.0, "payslip": 0.8, "overtime": 0.8, "notice": 0.8}.get(item, 0.3)

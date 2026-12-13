@@ -1,0 +1,123 @@
+{% extends "calculator/base.html" %}
+{% load humanize %}
+
+{% block tagline %}Afati i njoftimit dhe shpërblimi kur largohesh nga puna{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2 style="margin-top:0">Njoftimi dhe dëmshpërblimi</h2>
+    <p class="note">Shkruaj datat dhe pagën. Shënoje vetëm atë që vlen për rastin tënd. <b>Asnjë shifër nuk ruhet.</b></p>
+    <form method="post" novalidate class="stack">
+      {% csrf_token %}
+      <fieldset>
+        <legend>Puna</legend>
+        <label for="{{ form.start.id_for_label }}">{{ form.start.label }}</label>{{ form.start }}{{ form.start.errors }}
+        <label for="{{ form.notice_date.id_for_label }}">{{ form.notice_date.label }}</label>{{ form.notice_date }}
+        <span class="hint">{{ form.notice_date.help_text }}</span>{{ form.notice_date.errors }}
+        <label for="{{ form.monthly.id_for_label }}">{{ form.monthly.label }}</label>{{ form.monthly }}{{ form.monthly.errors }}
+        <label>{{ form.by.label }}</label>
+        <div class="radios">{% for radio in form.by %}<label>{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Kontrata</legend>
+        <label class="check">{{ form.fixed_term }} {{ form.fixed_term.label }}</label>
+        <label for="{{ form.contract_end.id_for_label }}">{{ form.contract_end.label }}</label>{{ form.contract_end }}{{ form.contract_end.errors }}
+        <label class="check">{{ form.probation }} {{ form.probation.label }}</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Si ndodhi largimi (opsionale)</legend>
+        <label class="check">{{ form.notice_not_respected }} {{ form.notice_not_respected.label }}</label>
+        <label class="check">{{ form.procedure_not_followed }} {{ form.procedure_not_followed.label }}</label>
+        <label class="check">{{ form.misconduct }} {{ form.misconduct.label }}</label>
+        <label class="check">{{ form.worker_left }} {{ form.worker_left.label }}</label>
+      </fieldset>
+
+      <button type="submit">Llogarit</button>
+    </form>
+  </div>
+
+  {% if result %}
+  <div class="card">
+    <p>Ke punuar <b>{{ result.service_years }} vite{% if result.service_rest_months %} e {{ result.service_rest_months }} muaj{% endif %}</b> deri në datën e njoftimit.</p>
+
+    <h3>Afati i njoftimit</h3>
+    {% if result.notice %}
+      <div class="net">{{ result.notice.amount }} {% if result.notice.unit == "day" %}ditë{% elif result.notice.unit == "week" %}javë{% else %}muaj{% endif %}</div>
+      {% if result.notice.respected %}
+      <p>Marrëdhënia e punës përfundon më <b>{{ result.notice.end|date:"d.m.Y" }}</b>
+        (afati zgjatet deri në fund të {% if result.notice.unit == "month" %}muajit{% elif result.notice.unit == "week" %}javës{% else %}afatit{% endif %}, neni 143/3).
+        Gjatë njoftimit punon dhe paguhesh normalisht. Afati pezullohet kur je me raport mjekësor, shtatzënë ose me pushime të dhëna nga punëdhënësi.</p>
+      {% else %}
+      <p class="bad">Afati i njoftimit nuk u respektua: zgjidhja trajtohet si me efekt të menjëhershëm (neni 143/4).
+        Ke të drejtë për pagën e këtij afati, rreth <b>{{ result.notice.pay|intcomma }} lekë bruto</b> (neni 155/1).</p>
+      {% endif %}
+      {% if result.notice.job_search_hours and result.notice.respected %}<p>Gjatë njoftimit ke të drejtë për të paktën <b>{{ result.notice.job_search_hours }} orë leje të pagueshme në javë</b> për të kërkuar punë (neni 143/5).</p>{% endif %}
+      <p class="note">{{ result.notice.article }}{% if result.notice.unit == "day" %} · gjatë kohës së provës{% endif %}. I njëjti afat vlen edhe kur largohet punëmarrësi.</p>
+    {% elif result.misconduct %}
+      <p>Kur pushohesh menjëherë për shkaqe të justifikuara (shkelje e rëndë), nuk ka afat njoftimi dhe humbet shpërblimi për vjetërsi (nenet 153, 154).
+        Ruan të drejtën për pagesën e <b>pushimeve vjetore të pamarra</b>. Nëse mendon se shkaku nuk ishte i justifikuar, vendos gjykata (neni 153/3).</p>
+    {% elif result.fixed_term %}
+      <p>Kontrata me afat të caktuar përfundon vetë në datën e saj, pa afat njoftimi (neni 149/1).
+        Nëse zgjidhet para afatit, zbatohet procedura e nenit 144 (neni 149/3).
+        Nëse vazhdon të punosh pas datës së përfundimit pa kontratë të re, kontrata konsiderohet me afat të pacaktuar (neni 149/2).</p>
+    {% endif %}
+
+    {% if result.by_employer %}
+    <h3>Shpërblimi për vjetërsi</h3>
+    {% if result.severance %}
+      <div class="net">{{ result.severance.total|intcomma }} lekë bruto</div>
+      <p>{{ result.severance.years }} vite të plota (deri më {{ result.end_of_work|date:"d.m.Y" }}) × {{ result.severance.per_year|intcomma }} lekë
+        ({{ rules.severance_days_per_year }} ditë pagë = paga mujore × {{ rules.severance_days_per_year }}/{{ rules.days_per_month }}), neni 145.</p>
+      <p class="note">Ligji thotë “të paktën sa paga e një {{ rules.severance_days_per_year }}-ditëshi” për çdo vit të plotë; këtu llogaritet si {{ rules.severance_days_per_year }}/{{ rules.days_per_month }} e pagës mujore.
+        Kontrata, kontrata kolektive ose gjykata mund ta llogarisin ndryshe. Kur paga ndryshon nga muaji në muaj, merret mesatarja e vitit të fundit.</p>
+    {% elif result.misconduct %}
+      <p>Nuk përfitohet (pushim i menjëhershëm i justifikuar, neni 145/1).</p>
+    {% else %}
+      <p>Nuk përfitohet: duhen të paktën <b>{{ rules.severance_min_years }} vite pune</b> te ky punëdhënës (deri në fund të njoftimit ke {{ result.years_at_end }}).</p>
+    {% endif %}
+
+    {% if result.claims %}
+    <h3>Çfarë mund të kërkosh nga punëdhënësi</h3>
+    <table>
+      {% for c in result.claims %}
+      <tr><td>{{ c.label }}<br><span class="note">{{ c.article }}</span></td><td class="num">{{ c.amount|intcomma }}</td></tr>
+      {% endfor %}
+      {% if result.severance %}<tr><td>Shpërblimi për vjetërsi<br><span class="note">neni 145</span></td><td class="num">{{ result.severance.total|intcomma }}</td></tr>{% endif %}
+      <tr class="total"><td>Gjithsej bruto</td><td class="num">{{ result.total|intcomma }}</td></tr>
+    </table>
+    {% endif %}
+
+    <p class="note"><b>Kujdes (neni 155):</b> kur punëdhënësi duhet të paguajë pagën për afatin e njoftimit ose deri në fund të kontratës,
+      ai mund të zbresë të ardhurat që ke fituar nga një punë tjetër, ato që ke kursyer nga ndërprerja e punës, ose ato që ke refuzuar qëllimisht.</p>
+    <p class="note">Nëse të pushojnë <b>pa shkaqe të arsyeshme</b> ose menjëherë pa shkak të justifikuar, gjykata mund të vendosë një dëmshpërblim
+      <b>deri në {{ rules.unjust_max_months }} muaj pagë</b> (deri në {{ result.unjust_max|intcomma }} lekë), mbi pagën e afatit të njoftimit (nenet 146/3, 155/3).
+      Padia ngrihet brenda <b>{{ rules.lawsuit_days }} ditëve</b> (nenet 146/2, 155/4).</p>
+    {% endif %}
+
+    {% if result.owed_by_worker is not None %}
+    <h3>Largim pa njoftim nga punëmarrësi</h3>
+    <p>Punëmarrësi që largohet pa njoftim mund t'i detyrohet punëdhënësit <b>deri në {{ result.owed_by_worker|intcomma }} lekë</b>
+      ({{ rules.walkout_liability_weeks }} javë pagë, neni 156).</p>
+    <p class="note"><b>Kujdes (neni 156):</b> punëmarrësi mund të detyrohet edhe më shumë se paga e një jave, nëse punëdhënësi provon një dëm më të madh.
+      Gjykata mund ta zvogëlojë shumën nëse punëdhënësi nuk ka pësuar dëm ose dëmi është më i vogël. E drejta për ta kërkuar parashkruhet pas 30 ditësh.</p>
+    {% endif %}
+
+    <p class="note"><b>Tatimi:</b> shumat janë bruto. Shpërblimi i paguar nga punëdhënësi tatohet si e ardhur nga punësimi (Ligji 29/2023, neni 12);
+      vetëm dëmshpërblimet e vendosura me vendim gjykate të formës së prerë nuk tatohen (neni 11/1/ë).</p>
+  </div>
+  {% endif %}
+
+  <div class="card note">
+    <b>Afatet e njoftimit ({{ rules.year }}):</b> koha e provës {{ rules.probation_notice_days }} ditë;
+    deri në {{ rules.band1_months }} muaj punë {{ rules.band1_notice_weeks }} javë; deri në {{ rules.band2_months }} muaj {{ rules.band2_notice_months }} muaj;
+    deri në {{ rules.band3_months }} muaj {{ rules.band3_notice_months }} muaj; më shumë {{ rules.band4_notice_months }} muaj.
+    Shpërblim për vjetërsi pas {{ rules.severance_min_years }} vitesh: të paktën {{ rules.severance_days_per_year }} ditë pagë për çdo vit.
+    Rezultati është informativ, jo këshillë ligjore. Për ankesa: <a href="https://inspektoriatipunes.gov.al/" target="_blank" rel="noopener">Inspektorati Shtetëror i Punës</a>.
+  </div>
+
+  <p class="based-on"><b>Bazuar në:</b>
+    <a href="https://gjykata.gov.al/media/5175/020208_kodi_punes_4685.pdf" target="_blank" rel="noopener">Kodi i Punës (ligji 7961/1995, i ndryshuar)</a>, nenet 142–149, 153–156 ·
+    <a href="https://tatime.gov.al/wp-content/uploads/2026/09/Ligj-Nr.-29-2023-Per-Tatimin-mbi-te-Ardhurat-i-ndryshuar.pdf" target="_blank" rel="noopener">Ligji 29/2023</a>, nenet 11 dhe 12 (tatimi).</p>
+{% endblock %}

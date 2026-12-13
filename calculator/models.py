@@ -118,3 +118,44 @@ class LaborYear(models.Model):
                  "max_overtime_year", "overtime_pct", "overtime_rest_holiday_pct", "rest_day_pct",
                  "holiday_pct", "evening_pct", "night_pct"]
         return {n: (v if isinstance(v, int) else float(v)) for n in names for v in [getattr(self, n)]}
+
+
+class NoticeYear(models.Model):
+    """Afatet e njoftimit dhe shpërblimi për vjetërsi (një rresht për vit, në admin).
+
+    Burimi: Kodi i Punës, nenet 142, 143, 144, 145, 146, 149, 155, 156.
+    """
+
+    year = models.PositiveIntegerField("Viti", unique=True)
+    probation_months = models.PositiveIntegerField("Koha e provës (muaj)", default=3)
+    probation_notice_days = models.PositiveIntegerField("Njoftimi gjatë provës (ditë)", default=5)
+    band1_months = models.PositiveIntegerField("Brezi 1: punë deri në (muaj)", default=6)
+    band1_notice_weeks = models.PositiveIntegerField("Brezi 1: njoftim (javë)", default=2)
+    band2_months = models.PositiveIntegerField("Brezi 2: punë deri në (muaj)", default=24)
+    band2_notice_months = models.PositiveIntegerField("Brezi 2: njoftim (muaj)", default=1)
+    band3_months = models.PositiveIntegerField("Brezi 3: punë deri në (muaj)", default=60)
+    band3_notice_months = models.PositiveIntegerField("Brezi 3: njoftim (muaj)", default=2)
+    band4_notice_months = models.PositiveIntegerField("Mbi brezin 3: njoftim (muaj)", default=3)
+    job_search_hours_week = models.PositiveIntegerField("Leje për kërkim pune (orë në javë)", default=20)
+    severance_min_years = models.PositiveIntegerField("Vjetërsia: vite minimale", default=3)
+    severance_days_per_year = models.PositiveIntegerField("Vjetërsia: ditë pagë për çdo vit", default=15)
+    days_per_month = models.PositiveIntegerField(
+        "Ditë në muaj për llogaritjen", default=30,
+        help_text="15 ditë pagë = paga mujore × 15 / kjo vlerë.")
+    procedure_penalty_months = models.PositiveIntegerField("Procedura e pa respektuar (muaj pagë)", default=2)
+    unjust_max_months = models.PositiveIntegerField("Pushim pa shkak: deri në (muaj pagë)", default=12)
+    walkout_liability_weeks = models.PositiveIntegerField("Largim pa njoftim nga punëmarrësi (javë pagë)", default=1)
+    lawsuit_days = models.PositiveIntegerField("Afati për padi (ditë)", default=180)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-year"]
+        verbose_name = "Njoftimi dhe vjetërsia"
+        verbose_name_plural = "Njoftimi dhe vjetërsia"
+
+    def __str__(self):
+        return f"Njoftimi dhe vjetërsia {self.year}"
+
+    def as_rules(self):
+        return {f.name: getattr(self, f.name) for f in self._meta.fields
+                if f.name not in ("id", "created_at")}

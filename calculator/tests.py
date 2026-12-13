@@ -13,7 +13,8 @@ from django.utils import timezone
 from .checker import check_payslip
 from .emails import make_token, send_due_emails
 from .labor import DEFAULT_LABOR, net_effect, overtime_pay, warnings_for
-from .models import LaborYear, Subscriber, TaxYear
+from .models import LaborYear, NoticeYear, Subscriber, TaxYear
+from .notice import DEFAULT_NOTICE, calculate as calculate_notice
 from .payroll import DEFAULT_RATES, get_rates, gross_to_net, income_tax, min_net, net_to_gross
 
 R = DEFAULT_RATES
@@ -544,3 +545,118 @@ class OvertimeDisplayFixTests(TestCase):
     def test_double_count_hint_under_both_fields(self):
         resp = self.client.get(self.url)
         self.assertContains(resp, "Këto orë janë të përfshira te orët shtesë më lart, mos i numëro dy herë.", count=2)
+
+
+class NoticeCalcTests(TestCase):
+    R = DEFAULT_NOTICE
+
+    def calc(self, start, notice_date, monthly=100_000, by_employer=True, **kw):
+        return calculate_notice(start=start, notice_date=notice_date, monthly=monthly,
+                                by_employer=by_employer, r=self.R, **kw)
+
+    def period(self, start, notice_date, **kw):
+        n = self.calc(start, notice_date, **kw)["notice"]
+        return n["unit"], n["amount"], n["end"]
+
+    def test_bands_and_edges(self):
+        s = date(2020, 1, 1)
+        self.assertEqual(self.period(s, date(2020, 7, 1))[:2], ("week", 2))     # saktë 6 muaj
+        self.assertEqual(self.period(s, date(2020, 7, 2))[:2], ("month", 1))    # mbi 6 muaj
+        self.assertEqual(self.period(s, date(2022, 1, 1))[:2], ("month", 1))    # saktë 2 vjet
+        self.assertEqual(self.period(s, date(2022, 1, 2))[:2], ("month", 2))
+        self.assertEqual(self.period(s, date(2025, 1, 1))[:2], ("month", 2))    # saktë 5 vjet
+        self.assertEqual(self.period(s, date(2025, 1, 2))[:2], ("month", 3))
+
+    def test_end_extends_to_end_of_week_or_month(self):
+        # 01.05.2026 (e premte) + 2 javë = 15.05 -> e diela 17.05
+        self.assertEqual(self.period(date(2026, 1, 1), date(2026, 5, 1))[2], date(2026, 5, 17))
+        # 13.12.2026 + 1 muaj = 13.01.2027 -> 31.01.2027
+        self.assertEqual(self.period(date(2025, 1, 1), date(2026, 12, 13))[2], date(2027, 1, 31))
+
+    def test_probation_five_days_only_when_checked_and_within_3_months(self):
+        s, n = date(2026, 11, 1), date(2026, 12, 13)
+        self.assertEqual(self.period(s, n, probation=True), ("day", 5, date(2026, 12, 18)))
+        self.assertEqual(self.period(s, n)[:2], ("week", 2))
+        self.assertEqual(self.period(date(2026, 1, 1), n, probation=True)[:2], ("month", 1))
+
+    def test_severance_counts_full_years_to_end_of_notice(self):
+        r = self.calc(date(2019, 3, 10), date(2026, 12, 13))
+        self.assertEqual(r["notice"]["end"], date(2027, 3, 31))
+        self.assertEqual(r["severance"], {"years": 8, "per_year": 50_000, "total": 400_000})
+
+    def test_notice_not_respected_ends_immediately(self):
+        r = self.calc(date(2019, 3, 10), date(2026, 12, 13), notice_not_respected=True, procedure_not_followed=True)
+        self.assertFalse(r["notice"]["respected"])
+        self.assertEqual(r["severance"]["years"], 7)
+        self.assertEqual([c["amount"] for c in r["claims"]], [300_000, 200_000])
+        self.assertEqual(r["total"], 300_000 + 200_000 + 350_000)
+
+    def test_no_severance_cases(self):
+        # 01.01.2024: me 2 muaj njoftim arrin 3 vjet deri më 28.02.2027 -> përfiton
+        self.assertEqual(self.calc(date(2024, 1, 1), date(2026, 12, 13))["severance"]["years"], 3)
+        self.assertIsNone(self.calc(date(2024, 6, 1), date(2026, 12, 13))["severance"])        # < 3 vjet
+        self.assertIsNone(self.calc(date(2010, 1, 1), date(2026, 12, 13), by_employer=False)["severance"])
+        r = self.calc(date(2010, 1, 1), date(2026, 12, 13), misconduct=True)
+        self.assertIsNone(r["severance"])
+        self.assertIsNone(r["notice"])
+
+    def test_week_pay_and_unjust_max(self):
+        r = self.calc(date(2026, 1, 1), date(2026, 5, 1), notice_not_respected=True)
+        self.assertEqual(r["notice"]["pay"], 46_154)   # 100 000 × 2 / (52/12)
+        self.assertEqual(r["unjust_max"], 1_200_000)
+
+    def test_fixed_term_early_end_pay(self):
+        r = self.calc(date(2026, 1, 1), date(2026, 12, 13), monthly=60_000, fixed_term=True,
+                      contract_end=date(2027, 3, 13))
+        self.assertIsNone(r["notice"])
+        self.assertEqual(r["claims"][0]["amount"], 180_000)  # 90 ditë × 60 000 / 30
+
+    def test_worker_left_without_notice(self):
+        r = self.calc(date(2020, 1, 1), date(2026, 12, 13), by_employer=False, worker_left_without_notice=True)
+        self.assertEqual(r["owed_by_worker"], 23_077)
+        self.assertEqual(r["claims"], [])
+
+
+class NoticeViewTests(TestCase):
+    url = reverse_lazy("notice")
+    base = {"start": "2019-03-10", "notice_date": "2026-12-13", "monthly": "100,000", "by": "employer"}
+
+    def test_get(self):
+        resp = self.client.get(self.url)
+        self.assertContains(resp, "<title>Njoftimi dhe dëmshpërblimi · Llogaritësi i Pagës · Shqipëri</title>")
+        self.assertContains(resp, 'class="active">Njoftimi dhe dëmshpërblimi</a>')
+        self.assertContains(resp, "Kontratë me afat të caktuar")
+        self.assertContains(resp, "Punëmarrësi u largua pa njoftim")
+        self.assertContains(resp, "Bazuar në:")
+        self.assertContains(resp, 'type="date"')
+        self.assertContains(self.client.get("/sitemap.xml"), "/njoftimi-dhe-demshperblimi/</loc>")
+
+    def test_post_employer_shows_notes_and_stores_nothing(self):
+        counts = lambda: (TaxYear.objects.count(), NoticeYear.objects.count(), Subscriber.objects.count())
+        before = counts()
+        resp = self.client.post(self.url, self.base)
+        self.assertEqual(resp.context["result"]["severance"]["total"], 400_000)
+        self.assertContains(resp, "400,000 lekë bruto")
+        self.assertContains(resp, "15/30 e pagës mujore")
+        self.assertContains(resp, "Kujdes (neni 155)")
+        self.assertContains(resp, "tatohet si e ardhur nga punësimi")
+        self.assertIn("no-store", resp["Cache-Control"])
+        self.assertEqual(counts(), before)
+
+    def test_post_worker_left_shows_article_156_note(self):
+        resp = self.client.post(self.url, {**self.base, "by": "employee", "worker_left": "on"})
+        self.assertContains(resp, "Kujdes (neni 156)")
+        self.assertContains(resp, "Gjykata mund ta zvogëlojë")
+        self.assertIsNone(resp.context["result"]["severance"])
+
+    def test_admin_divisor_is_used(self):
+        NoticeYear.objects.filter(year=2026).update(days_per_month=22)
+        resp = self.client.post(self.url, self.base)
+        self.assertEqual(resp.context["result"]["severance"]["per_year"], 68_182)
+
+    def test_validation(self):
+        resp = self.client.post(self.url, {**self.base, "notice_date": "2018-01-01", "monthly": ""})
+        errors = resp.context["form"].errors
+        self.assertIn("notice_date", errors)
+        self.assertIn("monthly", errors)
+        self.assertIsNone(resp.context["result"])

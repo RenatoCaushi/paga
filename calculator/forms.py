@@ -106,3 +106,38 @@ class OvertimeForm(forms.Form):
             if data["evening_ot"] + data["night_ot"] > data["ot_normal"] + data["ot_rest"] + data["ot_holiday"]:
                 self.add_error("night_ot", "Orët shtesë në mbrëmje/natë nuk mund të jenë më shumë se orët shtesë gjithsej.")
         return data
+
+
+class DateInput(forms.DateInput):
+    input_type = "date"
+
+
+class NoticeForm(forms.Form):
+    start = forms.DateField(label="Data e fillimit të punës", widget=DateInput)
+    notice_date = forms.DateField(label="Data e njoftimit për largimin", widget=DateInput,
+                                  help_text="Dita kur u dha (ose do të jepet) njoftimi me shkrim.")
+    monthly = AmountField(label="Paga mujore bruto (lekë)")
+    by = forms.ChoiceField(label="Kush e zgjidh kontratën?", widget=forms.RadioSelect, initial="employer",
+                           choices=[("employer", "Punëdhënësi"), ("employee", "Punëmarrësi")])
+    fixed_term = forms.BooleanField(required=False, label="Kontratë me afat të caktuar")
+    contract_end = forms.DateField(required=False, widget=DateInput,
+                                   label="Data e përfundimit të kontratës (për kontratë me afat të caktuar)")
+    probation = forms.BooleanField(required=False, label="Jam ende në kohën e provës (3 muajt e parë)")
+    misconduct = forms.BooleanField(required=False, label="U pushova menjëherë për shkelje të rëndë")
+    notice_not_respected = forms.BooleanField(required=False, label="Punëdhënësi nuk respektoi afatin e njoftimit")
+    procedure_not_followed = forms.BooleanField(
+        required=False, label="Punëdhënësi nuk ndoqi procedurën (takim me njoftim 72 orë më parë, arsye me shkrim)")
+    worker_left = forms.BooleanField(required=False, label="Punëmarrësi u largua pa njoftim")
+
+    def clean(self):
+        data = super().clean()
+        start, notice_date = data.get("start"), data.get("notice_date")
+        if start and notice_date and notice_date < start:
+            self.add_error("notice_date", "Data e njoftimit nuk mund të jetë para fillimit të punës.")
+        if start and start.year < 1950:
+            self.add_error("start", "Kontrollo datën e fillimit.")
+        if data.get("contract_end") and start and data["contract_end"] <= start:
+            self.add_error("contract_end", "Data e përfundimit duhet të jetë pas fillimit.")
+        if data.get("monthly") is not None and data["monthly"] <= 0:
+            self.add_error("monthly", "Shkruaj pagën.")
+        return data

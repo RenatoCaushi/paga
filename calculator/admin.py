@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import LaborYear, Subscriber, TaxYear
+from .models import LaborYear, NoticeYear, Subscriber, TaxYear
 
 
 @admin.register(TaxYear)
@@ -39,4 +39,21 @@ class LaborYearAdmin(admin.ModelAdmin):
         ("Shtesat mbi pagë (si thyesë: 0.25 = 25%)", {"fields": (
             "overtime_pct", "overtime_rest_holiday_pct", "rest_day_pct", "holiday_pct",
             "evening_pct", "night_pct")}),
+    )
+
+
+@admin.register(NoticeYear)
+class NoticeYearAdmin(admin.ModelAdmin):
+    list_display = ("year", "band1_notice_weeks", "band2_notice_months", "band3_notice_months",
+                    "band4_notice_months", "severance_days_per_year", "days_per_month")
+    fieldsets = (
+        (None, {"fields": ("year",)}),
+        ("Koha e provës", {"fields": ("probation_months", "probation_notice_days")}),
+        ("Afati i njoftimit (neni 143)", {"fields": (
+            "band1_months", "band1_notice_weeks", "band2_months", "band2_notice_months",
+            "band3_months", "band3_notice_months", "band4_notice_months", "job_search_hours_week")}),
+        ("Shpërblimi për vjetërsi (neni 145)", {"fields": (
+            "severance_min_years", "severance_days_per_year", "days_per_month")}),
+        ("Dëmshpërblime", {"fields": (
+            "procedure_penalty_months", "unjust_max_months", "walkout_liability_weeks", "lawsuit_days")}),
     )

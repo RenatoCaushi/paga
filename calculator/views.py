@@ -11,8 +11,9 @@ from django.views.decorators.csrf import csrf_exempt
 from .checker import check_payslip
 from .context_processors import page_title
 from .emails import RESEND_AFTER, read_token, send_confirmation, send_due_emails
-from .forms import OvertimeForm, PayslipForm, SubscribeForm
+from .forms import NoticeForm, OvertimeForm, PayslipForm, SubscribeForm
 from .labor import get_labor_rules, net_effect, overtime_pay, warnings_for
+from .notice import calculate as calculate_notice, get_notice_rules
 from .models import Subscriber
 from .payroll import MAX_GROSS, get_rates, gross_to_net, min_net, net_to_gross
 
@@ -225,6 +226,40 @@ def overtime(request):
         "page_title": page_title("Orë shtesë dhe festa"),
         "page_description": "Llogarit pagesën për orët shtesë, punën e natës, ditën e diel dhe festat zyrtare "
                             "sipas Kodit të Punës, nga paga mujore ose orare.",
+    })
+    add_never_cache_headers(response)
+    return response
+
+
+def notice(request):
+    """Njoftimi dhe dëmshpërblimi. POST, asgjë nuk ruhet."""
+    rules = get_notice_rules()
+    result = None
+    if request.method == "POST":
+        form = NoticeForm(request.POST)
+        if form.is_valid():
+            d = form.cleaned_data
+            by_employer = d["by"] == "employer"
+            result = calculate_notice(
+                start=d["start"], notice_date=d["notice_date"], monthly=d["monthly"],
+                by_employer=by_employer, r=rules, fixed_term=d["fixed_term"],
+                contract_end=d["contract_end"], probation=d["probation"],
+                misconduct=d["misconduct"] and by_employer,
+                notice_not_respected=d["notice_not_respected"],
+                procedure_not_followed=d["procedure_not_followed"],
+                worker_left_without_notice=d["worker_left"] and not by_employer,
+            )
+            result["monthly"] = round(d["monthly"])
+    else:
+        form = NoticeForm(initial={"notice_date": timezone.localdate()})
+    response = render(request, "calculator/notice.html", {
+        "form": form,
+        "result": result,
+        "rules": rules,
+        "rates": get_rates(),
+        "page_title": page_title("Njoftimi dhe dëmshpërblimi"),
+        "page_description": "Sa është afati i njoftimit dhe shpërblimi për vjetërsi kur largohesh nga puna "
+                            "në Shqipëri, sipas Kodit të Punës. Llogaritje falas, pa regjistrim.",
     })
     add_never_cache_headers(response)
     return response
