@@ -1,0 +1,21 @@
+{% load humanize %}{% autoescape off %}Përshëndetje,
+
+Normat e pagës për vitin {{ rates.year }} janë përditësuar në Llogaritësin e Pagës.
+
+- Paga minimale: {{ rates.min_wage|intcomma }} lekë
+- Paga maksimale për sigurime shoqërore: {{ rates.social_cap|intcomma }} lekë
+- Pa tatim deri në {{ rates.tax_free_up_to|intcomma }} lekë bruto në muaj
+{% if new %}
+Për pagën tënde bruto prej {{ sub.gross_salary|intcomma }} lekë:
+- Paga neto me normat e {{ rates.year }}: {{ new.net|intcomma }} lekë{% if old %}
+- Paga neto me normat e {{ old_year }}: {{ old.net|intcomma }} lekë
+- Diferenca: {% if diff > 0 %}+{% endif %}{{ diff|intcomma }} lekë në muaj{% endif %}
+{% elif sub.gross_salary %}
+Paga që ke dhënë ({{ sub.gross_salary|intcomma }} lekë) është nën pagën minimale të re, prandaj nuk e rillogaritëm.
+{% endif %}
+Llogarit pagën tënde: {{ site_url }}
+
+Llogaritësi i Pagës
+
+Nuk do të marrësh më email-e: {{ unsubscribe_url }}
+{% endautoescape %}

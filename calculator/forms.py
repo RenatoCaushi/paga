@@ -42,3 +42,15 @@ class PayslipForm(forms.Form):
                 "Kontrolli supozon punë me kohë të plotë."
             )
         return value
+
+
+class SubscribeForm(forms.Form):
+    email = forms.EmailField(label="Email-i yt", widget=forms.EmailInput(attrs={"autocomplete": "email"}))
+    gross_salary = AmountField(label="Paga bruto mujore", required=False)
+    # Fushë e fshehur kundër robotëve: njerëzit nuk e plotësojnë.
+    website = forms.CharField(required=False, widget=forms.TextInput(
+        attrs={"tabindex": "-1", "autocomplete": "off"}))
+
+    def clean_gross_salary(self):
+        value = self.cleaned_data["gross_salary"]
+        return round(value) if value else None

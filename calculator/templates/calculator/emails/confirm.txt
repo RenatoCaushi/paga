@@ -1,0 +1,14 @@
+{% autoescape off %}Përshëndetje,
+
+Dikush (me shumë gjasa ti) kërkoi të marrë kujtesa nga Llogaritësi i Pagës me këtë adresë email.
+
+Për të konfirmuar abonimin, hap këtë lidhje (vlen 7 ditë):
+{{ confirm_url }}
+
+Nëse nuk e ke kërkuar ti, mos bëj asgjë: adresa fshihet automatikisht pas 7 ditësh.
+
+Llogaritësi i Pagës
+{{ site_url }}
+
+Çregjistrohu: {{ unsubscribe_url }}
+{% endautoescape %}

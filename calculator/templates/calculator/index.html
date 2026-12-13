@@ -46,6 +46,20 @@
     </div>
     {% endif %}
 
+    <div class="card">
+      <h3 style="margin-top:0">Më kujto me email</h3>
+      <p class="note">Merr një kujtesë para afatit të deklaratës vjetore të të ardhurave (31 mars) dhe një email me pagën tënde neto të rillogaritur kur ndryshojnë normat.
+        Do të të kërkojmë konfirmim me email. Mund të çregjistrohesh kur të duash. <a href="{% url 'privacy' %}">Privatësia</a></p>
+      <form method="post" action="{% url 'subscribe' %}" class="inline">
+        {% csrf_token %}
+        <input type="email" name="email" required placeholder="email@shembull.al" aria-label="Email-i yt" autocomplete="email">
+        <input type="text" name="gross_salary" placeholder="Paga bruto (opsionale)" aria-label="Paga bruto mujore (opsionale)" inputmode="numeric"
+               {% if result %}value="{{ result.gross }}"{% endif %}>
+        <div class="hp" aria-hidden="true"><label>Mos e plotëso <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+        <button type="submit">Abonohu</button>
+      </form>
+    </div>
+
     <div class="card note">
       <b>Si llogaritet:</b> Neto = Bruto − sigurime shoqërore (9.5%, deri në {{ rates.social_cap|intcomma }} lekë) − sigurime shëndetësore (1.7%, pa tavan) − tatimi mbi të ardhurat.
       Paga minimale për {{ rates.year }} është {{ min_wage|intcomma }} lekë.<br>

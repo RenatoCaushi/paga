@@ -4,4 +4,9 @@ from . import views
 urlpatterns = [
     path("", views.index, name="index"),
     path("a-eshte-e-sakte-paga-ime/", views.payslip, name="payslip"),
+    path("abonohu/", views.subscribe, name="subscribe"),
+    path("abonohu/konfirmo/<str:token>/", views.confirm, name="confirm"),
+    path("abonohu/cregjistrohu/<str:token>/", views.unsubscribe, name="unsubscribe"),
+    path("privatesia/", views.privacy, name="privacy"),
+    path("cron/send-emails/", views.cron_send_emails, name="cron_send_emails"),
 ]

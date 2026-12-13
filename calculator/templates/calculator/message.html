@@ -1,0 +1,19 @@
+{% extends "calculator/base.html" %}
+
+{% block title %}{{ title }} · Llogaritësi i Pagës{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2 style="margin-top:0">{{ title }}</h2>
+    <p>{{ text }}</p>
+    {% if form_errors %}{{ form_errors }}{% endif %}
+    {% if button %}
+      <form method="post">
+        {% if csrf is not False %}{% csrf_token %}{% endif %}
+        <button type="submit">{{ button }}</button>
+      </form>
+    {% endif %}
+    <p><a href="{% url 'index' %}">← Kthehu te llogaritësi</a></p>
+  </div>
+{% endblock %}

@@ -51,3 +51,26 @@ class TaxYear(models.Model):
         ]
         return {n: (float(v) if not isinstance(v, int) else v)
                 for n in names for v in [getattr(self, n)]}
+
+
+class Subscriber(models.Model):
+    """Abonent për kujtesat me email. Ruhet VETËM email-i, paga (opsionale),
+    statusi i konfirmimit dhe datat. Lidhjet e konfirmimit/çregjistrimit janë
+    të nënshkruara (django.core.signing), prandaj nuk ruhet asnjë token."""
+
+    email = models.EmailField(unique=True)
+    gross_salary = models.PositiveIntegerField("Paga bruto (opsionale)", null=True, blank=True)
+    confirmed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    confirmation_sent_at = models.DateTimeField(null=True, blank=True)
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    deadline_reminder_sent_at = models.DateTimeField(null=True, blank=True)
+    rates_email_sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Abonent"
+        verbose_name_plural = "Abonentët"
+
+    def __str__(self):
+        return self.email

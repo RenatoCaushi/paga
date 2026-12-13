@@ -1,8 +1,16 @@
-from django.shortcuts import render
+import hmac
+import os
+
+from django.http import Http404, JsonResponse
+from django.shortcuts import redirect, render
+from django.utils import timezone
 from django.utils.cache import add_never_cache_headers
+from django.views.decorators.csrf import csrf_exempt
 
 from .checker import check_payslip
-from .forms import PayslipForm
+from .emails import RESEND_AFTER, read_token, send_confirmation, send_due_emails
+from .forms import PayslipForm, SubscribeForm
+from .models import Subscriber
 from .payroll import MAX_GROSS, get_rates, gross_to_net, min_net, net_to_gross
 
 
@@ -48,6 +56,7 @@ def index(request):
         "amount_value": raw,
         "min_wage": min_wage,
         "rates": rates,
+        "subscribe_form": SubscribeForm(),
     })
 
 
@@ -70,3 +79,86 @@ def payslip(request):
     })
     add_never_cache_headers(response)
     return response
+
+
+# --- Kujtesat me email ---
+
+def subscribe(request):
+    if request.method != "POST":
+        return redirect("index")
+    form = SubscribeForm(request.POST)
+    if not form.is_valid():
+        return render(request, "calculator/message.html", {
+            "rates": get_rates(), "title": "Abonimi nuk u krye",
+            "text": "Kontrollo adresën e email-it dhe pagën, pastaj provo përsëri.",
+            "form_errors": form.errors,
+        }, status=400)
+
+    if not form.cleaned_data["website"]:  # honeypot bosh = njeri
+        email = form.cleaned_data["email"].lower()
+        sub, created = Subscriber.objects.get_or_create(email=email)
+        if not sub.confirmed:
+            sub.gross_salary = form.cleaned_data["gross_salary"]
+            sub.save(update_fields=["gross_salary"])
+            recently = sub.confirmation_sent_at and timezone.now() - sub.confirmation_sent_at < RESEND_AFTER
+            if not recently:
+                send_confirmation(sub)
+
+    # E njëjta përgjigje për çdo rast, që të mos zbulohet kush është i abonuar.
+    return render(request, "calculator/message.html", {
+        "rates": get_rates(), "title": "Kontrollo email-in",
+        "text": "Të dërguam një email me lidhjen e konfirmimit. Abonimi aktivizohet vetëm pasi ta konfirmosh. "
+                "Nëse nuk e gjen, shiko edhe te Spam.",
+    })
+
+
+def confirm(request, token):
+    email = read_token(token, "confirm")
+    sub = Subscriber.objects.filter(email=email).first() if email else None
+    ctx = {"rates": get_rates()}
+    if sub is None:
+        ctx.update(title="Lidhja nuk është e vlefshme",
+                   text="Lidhja ka skaduar ose abonimi është fshirë. Abonohu përsëri nga faqja kryesore.")
+    elif request.method == "POST" or sub.confirmed:
+        if not sub.confirmed:
+            sub.confirmed = True
+            sub.confirmed_at = timezone.now()
+            sub.save(update_fields=["confirmed", "confirmed_at"])
+        ctx.update(title="Abonimi u konfirmua",
+                   text="Faleminderit! Do të marrësh kujtesë para afatit të deklaratës vjetore dhe kur ndryshojnë normat e pagës.")
+    else:
+        ctx.update(title="Konfirmo abonimin", text=f"Konfirmo që do të marrësh kujtesa në {sub.email}.",
+                   button="Po, konfirmo")
+    return render(request, "calculator/message.html", ctx)
+
+
+@csrf_exempt  # tokeni i nënshkruar është mbrojtja; lejon edhe "one-click unsubscribe" nga klientët e email-it
+def unsubscribe(request, token):
+    email = read_token(token, "unsubscribe")
+    ctx = {"rates": get_rates()}
+    if email is None:
+        ctx.update(title="Lidhja nuk është e vlefshme", text="Kjo lidhje çregjistrimi nuk është e vlefshme.")
+    elif request.method == "POST":
+        Subscriber.objects.filter(email=email).delete()
+        ctx.update(title="U çregjistrove", text="Adresa jote u fshi plotësisht. Nuk do të marrësh më email-e nga ne.")
+    else:
+        ctx.update(title="Çregjistrohu", text=f"Do të fshijmë {email} dhe nuk do të marrësh më email-e.",
+                   button="Po, më çregjistro", csrf=False)
+    return render(request, "calculator/message.html", ctx)
+
+
+@csrf_exempt
+def cron_send_emails(request):
+    """Thirret një herë në ditë nga cron-job.org me SYNC_TOKEN
+    (header 'X-Sync-Token' ose ?token=)."""
+    expected = os.environ.get("SYNC_TOKEN", "").strip()
+    given = (request.headers.get("X-Sync-Token") or request.GET.get("token") or "").strip()
+    if not expected:
+        raise Http404
+    if not hmac.compare_digest(given.encode(), expected.encode()):
+        return JsonResponse({"error": "forbidden"}, status=403)
+    return JsonResponse(send_due_emails())
+
+
+def privacy(request):
+    return render(request, "calculator/privacy.html", {"rates": get_rates()})

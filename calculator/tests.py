@@ -1,8 +1,17 @@
-from django.test import TestCase
+import os
+from datetime import date, timedelta
+from io import StringIO
+from unittest import mock
+
+from django.core import mail
+from django.core.management import call_command
+from django.test import Client, TestCase
 from django.urls import reverse, reverse_lazy
+from django.utils import timezone
 
 from .checker import check_payslip
-from .models import TaxYear
+from .emails import make_token, send_due_emails
+from .models import Subscriber, TaxYear
 from .payroll import DEFAULT_RATES, get_rates, gross_to_net, income_tax, min_net, net_to_gross
 
 R = DEFAULT_RATES
@@ -174,3 +183,139 @@ class PayslipViewTests(TestCase):
         self.assertIsNone(resp.context["check"])
         self.assertIn("declared_gross", resp.context["form"].errors)
         self.assertIn("tax", resp.context["form"].errors)
+
+
+def _confirmed(email="ana@example.com", salary=150_000, days_ago=1):
+    sub = Subscriber.objects.create(email=email, gross_salary=salary, confirmed=True)
+    Subscriber.objects.filter(pk=sub.pk).update(confirmed_at=timezone.now() - timedelta(days=days_ago))
+    sub.refresh_from_db()
+    return sub
+
+
+class SubscribeFlowTests(TestCase):
+    def test_subscribe_sends_confirmation_with_unsubscribe_link(self):
+        resp = self.client.post(reverse("subscribe"), {"email": "Ana@Example.com", "gross_salary": "120,000"})
+        self.assertContains(resp, "Kontrollo email-in")
+        sub = Subscriber.objects.get()
+        self.assertEqual((sub.email, sub.gross_salary, sub.confirmed), ("ana@example.com", 120_000, False))
+        self.assertEqual(len(mail.outbox), 1)
+        msg = mail.outbox[0]
+        self.assertIn("/abonohu/konfirmo/", msg.body)
+        self.assertIn("/abonohu/cregjistrohu/", msg.body)
+        self.assertIn("List-Unsubscribe", msg.extra_headers)
+
+    def test_no_resend_within_ten_minutes(self):
+        for _ in range(3):
+            self.client.post(reverse("subscribe"), {"email": "ana@example.com"})
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_honeypot_stores_nothing(self):
+        resp = self.client.post(reverse("subscribe"), {"email": "bot@example.com", "website": "spam"})
+        self.assertContains(resp, "Kontrollo email-in")
+        self.assertFalse(Subscriber.objects.exists())
+        self.assertEqual(mail.outbox, [])
+
+    def test_already_confirmed_gets_same_answer_and_no_email(self):
+        _confirmed()
+        resp = self.client.post(reverse("subscribe"), {"email": "ana@example.com", "gross_salary": "1"})
+        self.assertContains(resp, "Kontrollo email-in")
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(Subscriber.objects.get().gross_salary, 150_000)
+
+    def test_confirm_needs_post(self):
+        sub = Subscriber.objects.create(email="ana@example.com")
+        url = reverse("confirm", args=[make_token(sub.email, "confirm")])
+        self.client.get(url)
+        sub.refresh_from_db()
+        self.assertFalse(sub.confirmed)
+        self.client.post(url)
+        sub.refresh_from_db()
+        self.assertTrue(sub.confirmed)
+        self.assertIsNotNone(sub.confirmed_at)
+
+    def test_bad_tokens_rejected(self):
+        Subscriber.objects.create(email="ana@example.com")
+        resp = self.client.post(reverse("confirm", args=["fake"]))
+        self.assertContains(resp, "nuk është e vlefshme")
+        # tokeni i çregjistrimit nuk vlen për konfirmim
+        resp = self.client.post(reverse("confirm", args=[make_token("ana@example.com", "unsubscribe")]))
+        self.assertFalse(Subscriber.objects.get().confirmed)
+
+    def test_unsubscribe_deletes_and_works_without_csrf(self):
+        _confirmed()
+        url = reverse("unsubscribe", args=[make_token("ana@example.com", "unsubscribe")])
+        self.client.get(url)
+        self.assertTrue(Subscriber.objects.exists())
+        csrf_client = Client(enforce_csrf_checks=True)
+        self.assertEqual(csrf_client.post(url).status_code, 200)
+        self.assertFalse(Subscriber.objects.exists())
+
+    def test_privacy_page(self):
+        self.assertContains(self.client.get(reverse("privacy")), "fshihen plotësisht")
+
+
+class CronEndpointTests(TestCase):
+    url = reverse_lazy("cron_send_emails")
+
+    def test_disabled_without_token(self):
+        with mock.patch.dict(os.environ, {"SYNC_TOKEN": ""}):
+            self.assertEqual(self.client.get(self.url).status_code, 404)
+
+    def test_wrong_token(self):
+        with mock.patch.dict(os.environ, {"SYNC_TOKEN": "secret"}):
+            self.assertEqual(self.client.get(self.url, {"token": "nope"}).status_code, 403)
+            self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_correct_token_header_or_query_env_is_stripped(self):
+        with mock.patch.dict(os.environ, {"SYNC_TOKEN": "  secret\n"}):
+            resp = self.client.get(self.url, headers={"X-Sync-Token": "secret"})
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn("deadline_reminders", resp.json())
+            self.assertEqual(self.client.post(self.url + "?token=secret").status_code, 200)
+
+
+class DueEmailTests(TestCase):
+    def setUp(self):
+        # Në prodhim rreshti 2026 ekziston para çdo abonenti.
+        TaxYear.objects.filter(year=2026).update(created_at=timezone.now() - timedelta(days=365))
+    def test_deadline_reminder_once_inside_window(self):
+        _confirmed(salary=150_000)
+        self.assertEqual(send_due_emails(date(2027, 3, 1))["deadline_reminders"], 0)
+        self.assertEqual(send_due_emails(date(2027, 3, 20))["deadline_reminders"], 1)
+        body = mail.outbox[0].body
+        self.assertIn("31.03.2027", body)
+        self.assertIn("vitin 2026", body)
+        self.assertIn("TË DETYROHESH", body)  # 150 000 × 12 > 1 200 000
+        self.assertIn("/abonohu/cregjistrohu/", body)
+        self.assertEqual(send_due_emails(date(2027, 3, 25))["deadline_reminders"], 0)
+
+    def test_deadline_reminder_ignores_unconfirmed(self):
+        Subscriber.objects.create(email="x@example.com")
+        self.assertEqual(send_due_emails(date(2027, 3, 20))["deadline_reminders"], 0)
+
+    def test_rates_email_after_new_tax_year(self):
+        _confirmed(salary=100_000)
+        self.assertEqual(send_due_emails(date(2026, 12, 13))["rates_emails"], 0)
+        TaxYear.objects.create(year=2027, tax_free_up_to=60_000, mid_band_up_to=60_000)
+        self.assertEqual(send_due_emails(date(2026, 12, 13))["rates_emails"], 1)
+        body = mail.outbox[0].body
+        self.assertIn("79,700", body)  # neto me normat 2026
+        self.assertIn("2027", body)
+        self.assertEqual(send_due_emails(date(2026, 12, 14))["rates_emails"], 0)
+
+    def test_no_rates_email_for_backfilled_old_year(self):
+        _confirmed()
+        TaxYear.objects.create(year=2020)
+        self.assertEqual(send_due_emails(date(2026, 12, 13))["rates_emails"], 0)
+
+    def test_purges_old_unconfirmed(self):
+        old = Subscriber.objects.create(email="old@example.com")
+        Subscriber.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=8))
+        Subscriber.objects.create(email="new@example.com")
+        self.assertEqual(send_due_emails(date(2026, 12, 13))["purged_unconfirmed"], 1)
+        self.assertEqual(list(Subscriber.objects.values_list("email", flat=True)), ["new@example.com"])
+
+    def test_management_command(self):
+        out = StringIO()
+        call_command("send_due_emails", stdout=out)
+        self.assertIn("rates_emails", out.getvalue())

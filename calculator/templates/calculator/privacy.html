@@ -1,0 +1,22 @@
+{% extends "calculator/base.html" %}
+
+{% block title %}Privatësia · Llogaritësi i Pagës{% endblock %}
+{% block description %}Si i trajton Llogaritësi i Pagës të dhënat e tua: çfarë ruhet për kujtesat me email dhe si fshihen.{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2 style="margin-top:0">Privatësia</h2>
+    <p><b>Llogaritësi dhe kontrolli i listëpagesës:</b> shifrat që shkruan nuk ruhen në databazë. Llogaritja bëhet vetëm për faqen që sheh.</p>
+    <p><b>Kujtesat me email:</b> nëse abonohesh, ruajmë vetëm:</p>
+    <ul>
+      <li>adresën e email-it;</li>
+      <li>pagën bruto mujore, vetëm nëse e jep (përdoret për të rillogaritur pagën neto kur ndryshojnë normat);</li>
+      <li>nëse e ke konfirmuar abonimin;</li>
+      <li>datat e abonimit, të konfirmimit dhe të email-eve të fundit të dërguara.</li>
+    </ul>
+    <p>Të dhënat përdoren vetëm për këto email-e: kujtesë para afatit të deklaratës vjetore të të ardhurave dhe njoftim kur ndryshojnë normat e pagës.
+      Nuk i shesim dhe nuk i ndajmë me askënd, përveç shërbimit teknik që dërgon email-et.</p>
+    <p>Abonimet që nuk konfirmohen fshihen automatikisht pas 7 ditësh.
+      Çdo email ka një lidhje “Çregjistrohu”. Kur e përdor, adresa dhe paga jote <b>fshihen plotësisht</b>.</p>
+  </div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% load humanize %}{% autoescape off %}Përshëndetje,
+
+Kujtesë: deklarata vjetore e të ardhurave personale për vitin {{ tax_year }} duhet dorëzuar deri më {{ deadline|date:"d.m.Y" }} (Ligji 29/2023, neni 61).
+
+Je i detyruar ta dorëzosh nëse në {{ tax_year }}:
+- të ardhurat e tua vjetore nga të gjitha burimet ishin mbi {{ threshold|intcomma }} lekë, ose
+- ke punuar për më shumë se një punëdhënës, ose
+- ke pasur mbi 50,000 lekë të ardhura të tjera që nuk janë tatuar në burim.
+{% if annual %}
+Me pagë bruto {{ sub.gross_salary|intcomma }} lekë/muaj, të ardhurat vjetore nga paga janë rreth {{ annual|intcomma }} lekë: {% if must_file %}ka shumë gjasa që TË DETYROHESH ta dorëzosh deklaratën.{% else %}vetëm nga kjo pagë nuk kalon kufirin, por kontrollo pikat e tjera më sipër.{% endif %}
+{% endif %}
+Deklarata dorëzohet online në e-Filing të Drejtorisë së Përgjithshme të Tatimeve (https://www.tatime.gov.al/) ose nëpërmjet e-Albania (https://e-albania.al/).
+
+Ky email është vetëm informativ. Për raste të veçanta konsultohu me një kontabilist.
+
+Llogaritësi i Pagës
+{{ site_url }}
+
+Nuk do të marrësh më email-e: {{ unsubscribe_url }}
+{% endautoescape %}
