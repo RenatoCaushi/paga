@@ -11,7 +11,8 @@ from django.views.decorators.csrf import csrf_exempt
 from .checker import check_payslip
 from .context_processors import page_title
 from .emails import RESEND_AFTER, read_token, send_confirmation, send_due_emails
-from .forms import PayslipForm, SubscribeForm
+from .forms import OvertimeForm, PayslipForm, SubscribeForm
+from .labor import get_labor_rules, net_effect, overtime_pay, warnings_for
 from .models import Subscriber
 from .payroll import MAX_GROSS, get_rates, gross_to_net, min_net, net_to_gross
 
@@ -190,3 +191,40 @@ Sitemap: {site}/sitemap.xml
 
 def robots_txt(request):
     return HttpResponse(ROBOTS_TXT.format(site=settings.SITE_URL.rstrip("/")), content_type="text/plain")
+
+
+def overtime(request):
+    """Orë shtesë dhe festa. POST, asgjë nuk ruhet."""
+    rates = get_rates()
+    rules = get_labor_rules()
+    result = None
+    form = OvertimeForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        d = form.cleaned_data
+        if d["pay_mode"] == "monthly":
+            monthly, hourly = d["pay"], d["pay"] / rules["monthly_hours"]
+        else:
+            hourly, monthly = d["pay"], d["pay"] * rules["monthly_hours"]
+        hours = {k: d[k] for k in ("ot_normal", "ot_rest", "ot_holiday", "rest_day", "holiday",
+                                   "evening", "evening_ot", "night", "night_ot")}
+        calc = overtime_pay(hourly, rules, combine=d["combine"], **hours)
+        result = {
+            **calc,
+            "mode": d["pay_mode"],
+            "hourly": hourly,
+            "monthly": round(monthly),
+            "net": net_effect(monthly, calc["total"], rates),
+            "warnings": warnings_for(hourly, rules, d["ot_normal"] + d["ot_rest"] + d["ot_holiday"]),
+            "combine": d["combine"],
+        }
+    response = render(request, "calculator/overtime.html", {
+        "form": form,
+        "result": result,
+        "rules": rules,
+        "rates": rates,
+        "page_title": page_title("Orë shtesë dhe festa"),
+        "page_description": "Llogarit pagesën për orët shtesë, punën e natës, ditën e diel dhe festat zyrtare "
+                            "sipas Kodit të Punës, nga paga mujore ose orare.",
+    })
+    add_never_cache_headers(response)
+    return response

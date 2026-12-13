@@ -1,4 +1,5 @@
 import os
+from decimal import Decimal
 from datetime import date, timedelta
 from io import StringIO
 from unittest import mock
@@ -11,7 +12,8 @@ from django.utils import timezone
 
 from .checker import check_payslip
 from .emails import make_token, send_due_emails
-from .models import Subscriber, TaxYear
+from .labor import DEFAULT_LABOR, net_effect, overtime_pay, warnings_for
+from .models import LaborYear, Subscriber, TaxYear
 from .payroll import DEFAULT_RATES, get_rates, gross_to_net, income_tax, min_net, net_to_gross
 
 R = DEFAULT_RATES
@@ -422,3 +424,103 @@ class EmailToggleTests(TestCase):
             with mock.patch.dict(os.environ, env):
                 self.assertIs(importlib.reload(cfg).EMAIL_ENABLED, expected)
         importlib.reload(cfg)
+
+
+class OvertimeCalcTests(TestCase):
+    L = DEFAULT_LABOR
+    H = 500  # 87 000 / 174
+
+    def amounts(self, **hours):
+        return {r["article"] + "|" + r["label"]: r["amount"] for r in overtime_pay(self.H, self.L, **hours)["rows"]}
+
+    def test_overtime_normal_day_is_hour_plus_25(self):
+        self.assertEqual(overtime_pay(self.H, self.L, ot_normal=10)["total"], 6_250)
+
+    def test_overtime_rest_and_holiday_is_hour_plus_50_not_75(self):
+        self.assertEqual(overtime_pay(self.H, self.L, ot_rest=2)["total"], 1_500)
+        self.assertEqual(overtime_pay(self.H, self.L, ot_holiday=2)["total"], 1_500)
+
+    def test_sunday_and_holiday_within_schedule_only_premium(self):
+        self.assertEqual(overtime_pay(self.H, self.L, rest_day=8)["total"], 1_000)
+        calc = overtime_pay(self.H, self.L, holiday=8)
+        self.assertEqual(calc["total"], 1_000)
+        self.assertEqual(calc["paid_rest_hours"], 8)  # neni 87/2
+
+    def test_evening_and_night_premiums(self):
+        self.assertEqual(overtime_pay(self.H, self.L, evening=3)["total"], 300)   # 20%
+        self.assertEqual(overtime_pay(self.H, self.L, night=8)["total"], 2_000)   # 50%
+
+    def test_combine_on_stacks_night_with_overtime(self):
+        calc = overtime_pay(self.H, self.L, ot_normal=4, night=4, night_ot=4, combine=True)
+        self.assertEqual(calc["total"], 2_500 + 1_000)  # 4×500×1.25 + 4×500×0.5
+
+    def test_combine_off_pays_only_the_higher_premium(self):
+        calc = overtime_pay(self.H, self.L, ot_normal=4, night=4, night_ot=4, combine=False)
+        # 4×500×1.25 + diferenca (50% − 25%) = 2 500 + 500 → gjithsej shtesa 50%, jo 75%
+        self.assertEqual(calc["total"], 3_000)
+        # mbrëmja 20% < 25%: asgjë shtesë për orët shtesë
+        calc = overtime_pay(self.H, self.L, ot_normal=3, evening=3, evening_ot=3, combine=False)
+        self.assertEqual(calc["total"], 1_875)
+
+    def test_full_month_example(self):
+        calc = overtime_pay(self.H, self.L, ot_normal=10, night=8, night_ot=4, holiday=8)
+        self.assertEqual(calc["total"], 9_250)
+        self.assertEqual(net_effect(87_000, 9_250, DEFAULT_RATES), 7_012)
+
+    def test_warnings(self):
+        self.assertTrue(any("minimale orare" in w for w in warnings_for(250, self.L, 0)))
+        self.assertEqual(warnings_for(500, self.L, 10), [])
+        self.assertTrue(any("48 orë" in w for w in warnings_for(500, self.L, 40)))
+
+
+class OvertimeViewTests(TestCase):
+    url = reverse_lazy("overtime")
+
+    def test_get_has_seo_menu_and_based_on(self):
+        resp = self.client.get(self.url)
+        self.assertContains(resp, "<title>Orë shtesë dhe festa · Llogaritësi i Pagës · Shqipëri</title>")
+        self.assertContains(resp, 'class="active">Orë shtesë dhe festa</a>')
+        self.assertContains(resp, "Bazuar në:")
+        self.assertContains(resp, "gjykata.gov.al")
+        self.assertContains(resp, "Kombino shtesën e natës me orët shtesë")
+        self.assertTrue(resp.context["form"]["combine"].value())  # aktiv si parazgjedhje
+        self.assertContains(self.client.get("/sitemap.xml"), "/ore-shtese-dhe-festa/</loc>")
+
+    def test_post_monthly(self):
+        before = (TaxYear.objects.count(), LaborYear.objects.count(), Subscriber.objects.count())
+        resp = self.client.post(self.url, {"pay_mode": "monthly", "pay": "87,000", "ot_normal": "10",
+                                           "night": "8", "night_ot": "4", "holiday": "8", "combine": "on"})
+        r = resp.context["result"]
+        self.assertEqual((r["total"], r["net"], r["paid_rest_hours"]), (9_250, 7_012, 8))
+        self.assertContains(resp, "9,250 lekë bruto")
+        self.assertIn("no-store", resp["Cache-Control"])
+        self.assertEqual(before, (TaxYear.objects.count(), LaborYear.objects.count(), Subscriber.objects.count()))
+
+    def test_post_hourly_and_unchecked_combine(self):
+        resp = self.client.post(self.url, {"pay_mode": "hourly", "pay": "500", "ot_normal": "4",
+                                           "night": "4", "night_ot": "4"})
+        r = resp.context["result"]
+        self.assertFalse(r["combine"])
+        self.assertEqual(r["total"], 3_000)
+        self.assertEqual(r["monthly"], 87_000)
+
+    def test_half_hours_with_comma(self):
+        resp = self.client.post(self.url, {"pay_mode": "hourly", "pay": "500", "ot_normal": "2,5"})
+        self.assertEqual(resp.context["result"]["total"], 1_563)  # 2.5×500×1.25 = 1 562.5
+
+    def test_validation(self):
+        resp = self.client.post(self.url, {"pay_mode": "monthly", "pay": "87000",
+                                           "night": "2", "night_ot": "3", "ot_normal": "x"})
+        errors = resp.context["form"].errors
+        self.assertIn("night_ot", errors)
+        self.assertIn("ot_normal", errors)
+        self.assertIsNone(resp.context["result"])
+
+    def test_admin_rates_are_used(self):
+        LaborYear.objects.filter(year=2026).update(overtime_pct=Decimal("0.40"))
+        resp = self.client.post(self.url, {"pay_mode": "hourly", "pay": "500", "ot_normal": "10"})
+        self.assertEqual(resp.context["result"]["total"], 7_000)
+
+    def test_existing_tools_have_based_on(self):
+        self.assertContains(self.client.get(reverse("index")), "Bazuar në:")
+        self.assertContains(self.client.get(reverse("payslip")), "Bazuar në:")

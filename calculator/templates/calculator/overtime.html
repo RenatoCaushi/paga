@@ -1,0 +1,91 @@
+{% extends "calculator/base.html" %}
+{% load humanize %}
+
+{% block tagline %}Sa duhet të paguhesh për orët shtesë, natën, të dielën dhe festat{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2 style="margin-top:0">Orë shtesë dhe festa</h2>
+    <p class="note">Shkruaj pagën dhe orët e një muaji. Lëri bosh fushat që nuk të duhen. <b>Asnjë shifër nuk ruhet.</b></p>
+    <form method="post" novalidate class="stack">
+      {% csrf_token %}
+      <fieldset>
+        <legend>Paga</legend>
+        <div class="radios">{% for radio in form.pay_mode %}<label>{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
+        {{ form.pay }} {{ form.pay.errors }}
+      </fieldset>
+
+      <fieldset>
+        <legend>Orë shtesë (mbi 8 orë në ditë ose 40 në javë)</legend>
+        <label for="{{ form.ot_normal.id_for_label }}">{{ form.ot_normal.label }}</label>{{ form.ot_normal }}{{ form.ot_normal.errors }}
+        <label for="{{ form.ot_rest.id_for_label }}">{{ form.ot_rest.label }}</label>{{ form.ot_rest }}{{ form.ot_rest.errors }}
+        <label for="{{ form.ot_holiday.id_for_label }}">{{ form.ot_holiday.label }}</label>{{ form.ot_holiday }}{{ form.ot_holiday.errors }}
+      </fieldset>
+
+      <fieldset>
+        <legend>E diel dhe festa, brenda orarit normal</legend>
+        <label for="{{ form.rest_day.id_for_label }}">{{ form.rest_day.label }}</label>{{ form.rest_day }}{{ form.rest_day.errors }}
+        <label for="{{ form.holiday.id_for_label }}">{{ form.holiday.label }}</label>{{ form.holiday }}{{ form.holiday.errors }}
+      </fieldset>
+
+      <fieldset>
+        <legend>Mbrëmje dhe natë</legend>
+        <label for="{{ form.evening.id_for_label }}">{{ form.evening.label }}</label>{{ form.evening }}{{ form.evening.errors }}
+        <label for="{{ form.evening_ot.id_for_label }}">{{ form.evening_ot.label }}</label>{{ form.evening_ot }}{{ form.evening_ot.errors }}
+        <label for="{{ form.night.id_for_label }}">{{ form.night.label }}</label>{{ form.night }}{{ form.night.errors }}
+        <label for="{{ form.night_ot.id_for_label }}">{{ form.night_ot.label }}</label>{{ form.night_ot }}{{ form.night_ot.errors }}
+        <label class="check">{{ form.combine }} {{ form.combine.label }}</label>
+        <p class="note">Ligji nuk e thotë shprehimisht nëse shtesa e natës mblidhet me shtesën e orëve shtesë; kontrata jote ose kontrata kolektive mund të parashikojë ndryshe.
+          Nëse e çaktivizon, për orët shtesë në mbrëmje/natë merr shtesën më të madhe, jo të dyja.</p>
+      </fieldset>
+
+      <button type="submit">Llogarit</button>
+    </form>
+  </div>
+
+  {% if result %}
+  <div class="card">
+    Duhet të marrësh <b>në muaj</b>, mbi pagën {% if result.mode == "monthly" %}mujore{% else %}normale{% endif %}:
+    <div class="net">{{ result.total|intcomma }} lekë bruto</div>
+    {% if result.net is not None %}<p>≈ <b>{{ result.net|intcomma }} lekë neto</b> më shumë në dorë (pas sigurimeve dhe tatimit, përafërsisht).</p>{% endif %}
+    <p class="note">Paga orare: {{ result.hourly|floatformat:1|intcomma }} lekë/orë
+      {% if result.mode == "monthly" %}({{ result.monthly|intcomma }} lekë / {{ rules.monthly_hours }} orë){% else %}(neto llogaritet me {{ result.monthly|intcomma }} lekë = {{ rules.monthly_hours }} orë në muaj){% endif %}.</p>
+
+    {% if result.rows %}
+    <table>
+      <tr><th>Çfarë</th><th class="num">Orë</th><th class="num">Shtesa</th><th class="num">Lekë</th></tr>
+      {% for row in result.rows %}
+      <tr>
+        <td>{{ row.label }}<br><span class="note">{{ row.article }}{% if not row.base_included %} · paga e orës + shtesa{% else %} · vetëm shtesa{% endif %}</span></td>
+        <td class="num">{{ row.hours|floatformat:"-1" }}</td>
+        <td class="num">{{ row.pct }}%</td>
+        <td class="num">{{ row.amount|intcomma }}</td>
+      </tr>
+      {% endfor %}
+      <tr class="total"><td>Gjithsej bruto</td><td></td><td></td><td class="num">{{ result.total|intcomma }}</td></tr>
+    </table>
+    {% endif %}
+
+    {% if result.paid_rest_hours %}
+    <p><b>Plus:</b> për {{ result.paid_rest_hours|floatformat:"-1" }} orë pune në festë ke të drejtë edhe për aq orë <b>pushim të pagueshëm</b>, një javë para ose pas (neni 87/2).</p>
+    {% endif %}
+    <p class="note">Puna në ditën e pushimit javor dhe orët shtesë mund të kompensohen edhe me pushim në vend të parave, nëse bie dakord me punëdhënësin (nenet 87/1 dhe 91/2).
+      Përqindjet janë minimumi ligjor; kontrata mund të japë më shumë.</p>
+    {% for w in result.warnings %}<p class="bad">⚠ {{ w }}</p>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="card note">
+    <b>Rregullat ({{ rules.year }}):</b> orë shtesë +{% widthratio rules.overtime_pct 1 100 %}%, në ditë pushimi ose festë +{% widthratio rules.overtime_rest_holiday_pct 1 100 %}%;
+    punë të dielën +{% widthratio rules.rest_day_pct 1 100 %}%; në festë +{% widthratio rules.holiday_pct 1 100 %}% dhe pushim i pagueshëm;
+    19:00–22:00 +{% widthratio rules.evening_pct 1 100 %}%; 22:00–06:00 +{% widthratio rules.night_pct 1 100 %}%.
+    Maksimumi {{ rules.max_overtime_year }} orë shtesë në vit dhe {{ rules.max_week_hours }} orë pune në javë.
+    Ndalohen orët shtesë për gratë shtatzëna dhe nënat deri sa fëmija të mbushë 1 vjeç.
+    Paga minimale orare: {{ rules.min_hourly_wage|floatformat:1 }} lekë.
+  </div>
+
+  <p class="based-on"><b>Bazuar në:</b>
+    <a href="https://gjykata.gov.al/media/5175/020208_kodi_punes_4685.pdf" target="_blank" rel="noopener">Kodi i Punës (ligji 7961/1995, i ndryshuar)</a>, nenet 78, 81, 83, 86, 87, 90, 91 ·
+    <a href="https://www.issh.gov.al/wp-content/uploads/2026/08/VKM-NR.-776-DATE-19.12.2025-PER-PERCAKTIMIN-E-PAGES-MINIMALE-NE-SHKALLE-VENDI.pdf" target="_blank" rel="noopener">VKM nr. 776, datë 19.12.2025</a> (paga minimale, 174 orë në muaj).
+    Për ankesa: <a href="https://inspektoriatipunes.gov.al/" target="_blank" rel="noopener">Inspektorati Shtetëror i Punës</a>.</p>
+{% endblock %}

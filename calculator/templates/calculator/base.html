@@ -55,6 +55,15 @@
     footer { max-width: 900px; margin: 0 auto; padding: 0 16px 24px; font-size: 13px; color: #555; }
     footer a { color: #0b3d2e; }
     .hp { position: absolute; left: -9999px; }
+    nav { overflow-x: auto; white-space: nowrap; flex-wrap: nowrap; padding-bottom: 6px; }
+    nav a { padding: 6px 0; }
+    form.stack fieldset { border: 1px solid #eceef0; border-radius: 6px; margin: 0 0 12px; padding: 10px 12px; }
+    form.stack legend { font-weight: 700; padding: 0 4px; }
+    form.stack label { display: block; margin: 10px 0 4px; }
+    form.stack label.check, .radios label { display: inline-flex; gap: 6px; align-items: center; margin-right: 14px; }
+    form.stack input[type=text] { width: 100%; min-width: 0; }
+    .based-on { font-size: 13px; color: #555; line-height: 1.5; padding: 0 4px; }
+    .based-on a { color: #0b3d2e; }
   </style>
 </head>
 <body>
@@ -65,6 +74,7 @@
   <nav>
     <a href="{% url 'index' %}" {% if request.resolver_match.url_name == 'index' %}class="active"{% endif %}>Llogarit pagën</a>
     <a href="{% url 'payslip' %}" {% if request.resolver_match.url_name == 'payslip' %}class="active"{% endif %}>A është e saktë paga ime?</a>
+    <a href="{% url 'overtime' %}" {% if request.resolver_match.url_name == 'overtime' %}class="active"{% endif %}>Orë shtesë dhe festa</a>
     {% block extra_nav %}{% endblock %}
   </nav>
 

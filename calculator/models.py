@@ -74,3 +74,47 @@ class Subscriber(models.Model):
 
     def __str__(self):
         return self.email
+
+
+class LaborYear(models.Model):
+    """Normat e Kodit të Punës për orët shtesë, natën, pushimin javor dhe festat
+    (një rresht për vit, të ndryshueshme në admin).
+
+    Burimi: Kodi i Punës (ligji 7961/1995, i ndryshuar), nenet 78, 81, 83, 87, 90, 91;
+    VKM nr. 776, datë 19.12.2025 (paga minimale, 174 orë në muaj).
+    """
+
+    year = models.PositiveIntegerField("Viti", unique=True)
+    monthly_hours = models.PositiveIntegerField("Orë pune në muaj (për pagën orare)", default=174)
+    min_hourly_wage = models.DecimalField("Paga minimale orare (lekë)", max_digits=8, decimal_places=2,
+                                          default=Decimal("287.30"))
+    normal_week_hours = models.PositiveIntegerField("Orë normale në javë", default=40)
+    max_week_hours = models.PositiveIntegerField("Maksimumi i orëve në javë me orë shtesë", default=48)
+    max_overtime_year = models.PositiveIntegerField("Maksimumi i orëve shtesë në vit", default=200)
+    overtime_pct = models.DecimalField("Shtesa për orë shtesë (ditë pune)", max_digits=5, decimal_places=4,
+                                       default=Decimal("0.25"))
+    overtime_rest_holiday_pct = models.DecimalField("Shtesa për orë shtesë në pushim javor / festë",
+                                                    max_digits=5, decimal_places=4, default=Decimal("0.50"))
+    rest_day_pct = models.DecimalField("Shtesa për punë në ditën e pushimit javor", max_digits=5,
+                                       decimal_places=4, default=Decimal("0.25"))
+    holiday_pct = models.DecimalField("Shtesa për punë në festë zyrtare", max_digits=5, decimal_places=4,
+                                      default=Decimal("0.25"))
+    evening_pct = models.DecimalField("Shtesa 19:00–22:00", max_digits=5, decimal_places=4,
+                                      default=Decimal("0.20"))
+    night_pct = models.DecimalField("Shtesa 22:00–06:00", max_digits=5, decimal_places=4,
+                                    default=Decimal("0.50"))
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-year"]
+        verbose_name = "Normat e punës"
+        verbose_name_plural = "Normat e punës (orë shtesë, natë, festa)"
+
+    def __str__(self):
+        return f"Normat e punës {self.year}"
+
+    def as_rules(self):
+        names = ["year", "monthly_hours", "min_hourly_wage", "normal_week_hours", "max_week_hours",
+                 "max_overtime_year", "overtime_pct", "overtime_rest_holiday_pct", "rest_day_pct",
+                 "holiday_pct", "evening_pct", "night_pct"]
+        return {n: (v if isinstance(v, int) else float(v)) for n in names for v in [getattr(self, n)]}

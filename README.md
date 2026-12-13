@@ -17,6 +17,7 @@ Many workers in Albania do not know how their net salary is calculated, cannot t
   - Gives a clearly labelled, simplified **estimate** of the monthly pension difference after 10, 20 and 30 years.
   - Links to official next steps: e-Albania contribution record, the State Labour Inspectorate and the Social Insurance Institute (ISSH).
   - Nothing entered on this page is stored. Data is sent by POST and responses are `no-store`.
+- **"Orë shtesë dhe festa" (overtime and holidays)**: pay for overtime (+25%, or +50% on the weekly rest day and public holidays), Sunday and holiday work (+25%, plus paid rest for holidays), and evening (+20%) and night (+50%) work. It works from monthly or hourly pay and shows the gross amount and the approximate net. A checkbox decides whether the night premium stacks with overtime. Based on Labour Code art. 81, 87, 90, 91 and VKM 776/2025 (174 hours/month). Rates are editable per year in the admin (`LaborYear`).
 - **Email reminders with double opt-in**
   - A reminder before the **31 March** deadline for the annual personal income declaration.
   - An email with the subscriber's recalculated net salary when a new year's rates are added.

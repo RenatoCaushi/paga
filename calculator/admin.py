@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Subscriber, TaxYear
+from .models import LaborYear, Subscriber, TaxYear
 
 
 @admin.register(TaxYear)
@@ -27,3 +27,16 @@ class SubscriberAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+
+@admin.register(LaborYear)
+class LaborYearAdmin(admin.ModelAdmin):
+    list_display = ("year", "monthly_hours", "min_hourly_wage", "overtime_pct",
+                    "overtime_rest_holiday_pct", "evening_pct", "night_pct")
+    fieldsets = (
+        (None, {"fields": ("year", "monthly_hours", "min_hourly_wage")}),
+        ("Koha e punës", {"fields": ("normal_week_hours", "max_week_hours", "max_overtime_year")}),
+        ("Shtesat mbi pagë (si thyesë: 0.25 = 25%)", {"fields": (
+            "overtime_pct", "overtime_rest_holiday_pct", "rest_day_pct", "holiday_pct",
+            "evening_pct", "night_pct")}),
+    )
