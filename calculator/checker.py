@@ -29,6 +29,9 @@ def _compare(label, expected, on_payslip):
 
 
 def check_payslip(declared_gross, rates, received=None, social=None, health=None, tax=None):
+    # Listëpagesat janë në lekë të plota; forma kthen float (50000.0), që do të dilte "50,000.0".
+    declared_gross, received, social, health, tax = (
+        None if v is None else round(v) for v in (declared_gross, received, social, health, tax))
     law = gross_to_net(declared_gross, rates)
     rows = [
         _compare("Sigurime shoqërore (punëmarrësi)", law["social_employee"], social),

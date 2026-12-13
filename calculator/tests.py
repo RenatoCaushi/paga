@@ -178,6 +178,12 @@ class PayslipViewTests(TestCase):
         self.assertEqual(TaxYear.objects.count(), before)
         self.assertIn("no-store", resp["Cache-Control"])
 
+    def test_amounts_are_whole_lek_without_dot_zero(self):
+        resp = self.client.post(self.url, {"declared_gross": "50000", "received": "79700",
+                                           "social": "4750", "tax": "0"})
+        self.assertContains(resp, "50,000 lekë bruto në muaj")
+        self.assertNotRegex(resp.content.decode(), r"\d\.0\b")
+
     def test_validation_errors(self):
         resp = self.client.post(self.url, {"declared_gross": "20000", "tax": "abc"})
         self.assertIsNone(resp.context["check"])
