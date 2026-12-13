@@ -11,6 +11,7 @@ urlpatterns = [
     path("njoftimi-dhe-demshperblimi/", views.notice, name="notice"),
     path("leja-e-lindjes/", views.maternity, name="maternity"),
     path("i-vetepunesuar/", views.self_employed, name="self_employed"),
+    path("kalendari/", views.calendar_view, name="calendar"),
     path("privatesia/", views.privacy, name="privacy"),
     path("cron/send-emails/", views.cron_send_emails, name="cron_send_emails"),
 ]

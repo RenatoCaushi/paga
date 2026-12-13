@@ -900,6 +900,77 @@ class MaternityViewTests(TestCase):
         self.assertIn("birth_date", resp.context["form"].errors)
 
 
+class CalendarRulesTests(TestCase):
+    """Festat 2027 nga migrimi; ditët e shtyra krahasohen me kalendarin e Bankës së Shqipërisë."""
+
+    def setUp(self):
+        from .models import Holiday
+        self.dates = list(Holiday.objects.filter(date__year=2027).values_list("date", flat=True))
+
+    def test_seeded_2027_holidays(self):
+        from .models import Holiday
+        self.assertEqual(len(self.dates), 15)
+        self.assertEqual(sorted(Holiday.objects.filter(is_provisional=True).values_list("name", flat=True)),
+                         ["Dita e Bajramit të Madh", "Dita e Kurban Bajramit"])
+        self.assertTrue(Holiday.objects.filter(date=date(2027, 11, 29), name="Dita e Çlirimit").exists())
+
+    def test_moved_days_match_bank_of_albania_closures(self):
+        from .calendar_rules import moved_days
+        boa_closures = {date(2027, 1, 4), date(2027, 3, 15), date(2027, 3, 29), date(2027, 5, 3), date(2027, 5, 4),
+                        date(2027, 5, 17), date(2027, 9, 6), date(2027, 11, 30), date(2027, 12, 27)}
+        moved = moved_days(self.dates)
+        self.assertEqual(set(moved.values()), boa_closures)
+        self.assertEqual(moved[date(2027, 5, 1)], date(2027, 5, 4))    # e shtunë -> e marta (e hëna e zënë)
+        self.assertEqual(moved[date(2027, 5, 2)], date(2027, 5, 3))    # e diel -> e hëna (neni 86)
+        self.assertEqual(moved[date(2027, 11, 28)], date(2027, 11, 30))  # e hëna 29.11 është festë
+        self.assertEqual(moved[date(2027, 1, 2)], date(2027, 1, 4))
+
+    def test_working_days_per_month(self):
+        from .calendar_rules import working_months
+        months = {m["month"]: m for m in working_months(2027, self.dates)}
+        for month, days in (("Janar", 19), ("Mars", 19), ("Maj", 18), ("Nëntor", 19), ("Dhjetor", 21), ("Shkurt", 20)):
+            with self.subTest(month=month):
+                self.assertEqual(months[month]["days"], days)
+                self.assertEqual(months[month]["hours"], days * 8)
+
+    def test_page(self):
+        with mock.patch("calculator.views.timezone.localdate", return_value=date(2026, 12, 13)):
+            resp = self.client.get(reverse("calendar"))
+        self.assertEqual(resp.context["year"], 2027)
+        self.assertContains(resp, "<title>Kalendari 2027 · Llogaritësi i Pagës · Shqipëri</title>")
+        self.assertContains(resp, 'class="active">Kalendari</a>')
+        self.assertContains(resp, "data paraprake; caktohet zyrtarisht më vonë", count=2)
+        self.assertContains(resp, "Dita e Çlirimit")
+        self.assertContains(resp, "e martë, 04.05")
+        self.assertContains(resp, "50,000 lekë bruto në muaj</b>, çdo muaj")
+        self.assertContains(resp, "<b>287.30 lekë</b>")
+        self.assertContains(resp, "vlen deri në një VKM të re")
+        self.assertContains(resp, "31 mars 2027")
+        self.assertContains(resp, "Bazuar në:")
+        self.assertNotContains(resp, ".0<")
+        self.assertContains(self.client.get("/sitemap.xml"), "/kalendari/</loc>")
+
+    def test_explicit_year_and_new_year_from_admin(self):
+        from .models import Holiday
+        Holiday.objects.create(date=date(2028, 1, 1), name="Viti i Ri")   # e shtunë
+        resp = self.client.get(reverse("calendar"), {"viti": "2028"})
+        self.assertEqual(resp.context["year"], 2028)
+        self.assertContains(resp, "e hënë, 03.01")
+        self.assertNotContains(resp, "Afatet 2028")  # pa afate të shtuara për 2028
+        self.assertEqual(self.client.get(reverse("calendar"), {"viti": "2027"}).context["year"], 2027)
+        self.assertIn(self.client.get(reverse("calendar"), {"viti": "abc"}).context["year"], (2027, 2028))
+
+    def test_admin_pages_render(self):
+        from django.contrib.auth.models import User
+        from .models import Holiday
+        self.client.force_login(User.objects.create_superuser("admin", "a@example.com", "x"))
+        resp = self.client.get(reverse("admin:calculator_holiday_changelist"))
+        self.assertContains(resp, "30.11.2027")  # dita e pushimit e llogaritur për 28 nëntorin
+        h = Holiday.objects.get(date=date(2027, 3, 9))
+        self.assertEqual(self.client.get(reverse("admin:calculator_holiday_change", args=[h.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("admin:calculator_deadline_changelist")).status_code, 200)
+
+
 class _Dec2026(date):
     """Data e fiksuar për rregullat e të vetëpunësuarit (2026, me 2027 të shtuar)."""
 

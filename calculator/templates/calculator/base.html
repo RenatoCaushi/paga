@@ -80,6 +80,7 @@
     <a href="{% url 'notice' %}" {% if request.resolver_match.url_name == 'notice' %}class="active"{% endif %}>Njoftimi dhe dëmshpërblimi</a>
     <a href="{% url 'maternity' %}" {% if request.resolver_match.url_name == 'maternity' %}class="active"{% endif %}>Leja e lindjes</a>
     <a href="{% url 'self_employed' %}" {% if request.resolver_match.url_name == 'self_employed' %}class="active"{% endif %}>I vetëpunësuar</a>
+    <a href="{% url 'calendar' %}" {% if request.resolver_match.url_name == 'calendar' %}class="active"{% endif %}>Kalendari</a>
     {% block extra_nav %}{% endblock %}
   </nav>
 

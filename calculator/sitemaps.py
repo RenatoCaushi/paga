@@ -1,7 +1,7 @@
 from django.contrib.sitemaps import Sitemap
 from django.urls import reverse
 
-TOOLS = ["payslip", "overtime", "notice", "maternity", "self_employed"]
+TOOLS = ["payslip", "overtime", "notice", "maternity", "self_employed", "calendar"]
 
 
 class StaticViewSitemap(Sitemap):

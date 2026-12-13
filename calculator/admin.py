@@ -1,7 +1,9 @@
 from django import forms
 from django.contrib import admin
 
-from .models import LaborYear, MaternityYear, NoticeYear, SelfEmployedYear, Subscriber, TaxBand, TaxYear
+from .calendar_rules import moved_days
+from .models import (Deadline, Holiday, LaborYear, MaternityYear, NoticeYear, SelfEmployedYear, Subscriber,
+                     TaxBand, TaxYear)
 
 
 class TaxBandFormSet(forms.BaseInlineFormSet):
@@ -101,6 +103,27 @@ class NoticeYearAdmin(admin.ModelAdmin):
         ("Dëmshpërblime", {"fields": (
             "procedure_penalty_months", "unjust_max_months", "walkout_liability_weeks", "lawsuit_days")}),
     )
+
+
+@admin.register(Holiday)
+class HolidayAdmin(admin.ModelAdmin):
+    list_display = ("date", "name", "is_provisional", "day_off")
+    list_filter = ("is_provisional",)
+    date_hierarchy = "date"
+    search_fields = ("name",)
+
+    @admin.display(description="Dita e pushimit (llogaritur)")
+    def day_off(self, obj):
+        dates = Holiday.objects.filter(date__year=obj.date.year).values_list("date", flat=True)
+        moved = moved_days(list(dates)).get(obj.date)
+        return f"{moved:%d.%m.%Y}" if moved else "e njëjta ditë"
+
+
+@admin.register(Deadline)
+class DeadlineAdmin(admin.ModelAdmin):
+    list_display = ("year", "sort_order", "when", "title", "basis")
+    list_filter = ("year",)
+    list_editable = ("sort_order",)
 
 
 @admin.register(SelfEmployedYear)

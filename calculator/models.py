@@ -256,6 +256,44 @@ class SelfEmployedYear(models.Model):
         return out
 
 
+class Holiday(models.Model):
+    """Një festë zyrtare (Ligji 7651/1992 "Për festat zyrtare dhe ditët përkujtimore", i ndryshuar).
+    Dita e pushimit kur festa bie të shtunë/të diel llogaritet automatikisht (Kodi i Punës, neni 86)."""
+
+    date = models.DateField("Data", unique=True)
+    name = models.CharField("Festa", max_length=120)
+    is_provisional = models.BooleanField(
+        "Data paraprake", default=False,
+        help_text="P.sh. Bajramet sipas kalendarit hënor: shfaqen si 'data paraprake; caktohet zyrtarisht më vonë'.")
+    source_url = models.URLField("Burimi", blank=True)
+
+    class Meta:
+        ordering = ["date"]
+        verbose_name = "Festë zyrtare"
+        verbose_name_plural = "Festat zyrtare"
+
+    def __str__(self):
+        return f"{self.date:%d.%m.%Y} {self.name}"
+
+
+class Deadline(models.Model):
+    """Afat tatimor/kontributesh për kalendarin e një viti (tekst i lirë, i ndryshueshëm në admin)."""
+
+    year = models.PositiveIntegerField("Viti")
+    sort_order = models.PositiveIntegerField("Renditja", default=0)
+    when = models.CharField("Kur", max_length=120, help_text="P.sh. 'Çdo muaj, deri më 20' ose '31 mars 2027'.")
+    title = models.CharField("Çfarë", max_length=200)
+    basis = models.CharField("Baza ligjore", max_length=120, blank=True)
+
+    class Meta:
+        ordering = ["year", "sort_order"]
+        verbose_name = "Afat"
+        verbose_name_plural = "Afatet (kalendari)"
+
+    def __str__(self):
+        return f"{self.year}: {self.when} – {self.title}"
+
+
 class MaternityYear(models.Model):
     """Leja e lindjes dhe pagesa e barrëlindjes (një rresht për vit, në admin).
 

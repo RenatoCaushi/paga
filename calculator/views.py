@@ -267,6 +267,45 @@ def notice(request):
     return response
 
 
+def calendar_view(request):
+    """Kalendari: festat zyrtare, ditët e punës sipas muajve, paga minimale dhe afatet."""
+    from .calendar_rules import holiday_rows, working_months
+    from .models import Deadline, Holiday
+
+    years = sorted({d.year for d in Holiday.objects.values_list("date", flat=True)})
+    today = timezone.localdate()
+    try:
+        year = int(request.GET.get("viti", ""))
+    except ValueError:
+        year = None
+    if year not in years:
+        preferred = [today.year + 1] if today.month == 12 else []
+        year = next((y for y in preferred + [today.year] if y in years), years[-1] if years else today.year)
+
+    holidays = list(Holiday.objects.filter(date__year=year))
+    rates, labor = get_rates(year), get_labor_rules(year)
+    hours_per_day = labor["normal_week_hours"] / 5
+    if hours_per_day == int(hours_per_day):
+        hours_per_day = int(hours_per_day)  # 8, jo 8.0
+    months = working_months(year, [h.date for h in holidays], hours_per_day)
+    return render(request, "calculator/calendar.html", {
+        "year": year,
+        "years": years,
+        "rows": holiday_rows(holidays),
+        "months": months,
+        "total_days": sum(m["days"] for m in months),
+        "total_hours": sum(m["hours"] for m in months),
+        "hours_per_day": hours_per_day,
+        "has_provisional": any(h.is_provisional for h in holidays),
+        "deadlines": Deadline.objects.filter(year=year),
+        "rates": rates,
+        "labor": labor,
+        "page_title": page_title(f"Kalendari {year}"),
+        "page_description": f"Festat zyrtare {year} në Shqipëri me ditët e pushimit, ditët dhe orët e punës për çdo muaj, "
+                            "paga minimale dhe afatet e tatimeve.",
+    })
+
+
 def self_employed(request):
     """I vetëpunësuar / freelancer. POST, asgjë nuk ruhet."""
     rates = get_rates()

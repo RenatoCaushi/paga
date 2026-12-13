@@ -1,0 +1,72 @@
+{% extends "calculator/base.html" %}
+{% load humanize %}
+
+{% block tagline %}Festat zyrtare, ditët e punës, paga minimale dhe afatet e vitit{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <h2 style="margin-top:0">Kalendari {{ year }}</h2>
+    {% if years|length > 1 %}<p class="note">Viti: {% for y in years %}{% if y == year %}<b>{{ y }}</b>{% else %}<a href="?viti={{ y }}">{{ y }}</a>{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+
+    <h3>Festat zyrtare</h3>
+    {% if rows %}
+    <table>
+      <tr><th>Data</th><th>Festa</th><th>Dita e pushimit</th></tr>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.holiday.date|date:"d.m" }}<br><span class="note">{{ r.weekday }}</span></td>
+        <td>{{ r.holiday.name }}{% if r.holiday.is_provisional %}<br><span class="note">data paraprake; caktohet zyrtarisht më vonë</span>{% endif %}</td>
+        <td>{% if r.moved_to %}{{ r.moved_weekday }}, {{ r.moved_to|date:"d.m" }}{% else %}në të njëjtën ditë{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    <p class="note">Kur festa bie të shtunë ose të diel, pushimi shtyhet në ditën pasardhëse të punës (e hëna, ose e marta kur e hëna është
+      zënë nga një festë tjetër) – Kodi i Punës, neni 86, dhe kalendari i Bankës së Shqipërisë.
+      {% if has_provisional %}Datat e Bajrameve varen nga kalendari hënor dhe mund të ndryshojnë.{% endif %}
+      Qeveria mund të shpallë me VKM edhe ditë të tjera pushimi.</p>
+    {% else %}
+    <p>Festat zyrtare për {{ year }} nuk janë shtuar ende.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Ditët dhe orët e punës</h3>
+    <table>
+      <tr><th>Muaji</th><th class="num">Ditë pune</th><th class="num">Orë pune</th></tr>
+      {% for m in months %}
+      <tr><td>{{ m.month }}{% if m.holidays %} <span class="note">({{ m.holidays }} ditë feste)</span>{% endif %}</td>
+        <td class="num">{{ m.days }}</td><td class="num">{{ m.hours|floatformat:"-1" }}</td></tr>
+      {% endfor %}
+      <tr class="total"><td>Gjithsej {{ year }}</td><td class="num">{{ total_days }}</td><td class="num">{{ total_hours|floatformat:"-1" }}</td></tr>
+    </table>
+    <p class="note">E hënë – e premte, pa festat zyrtare dhe ditët e shtyra të pushimit; {{ hours_per_day|floatformat:"-1" }} orë në ditë
+      ({{ labor.normal_week_hours }} orë në javë, Kodi i Punës).</p>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Paga minimale</h3>
+    <p><b>{{ rates.min_wage|intcomma }} lekë bruto në muaj</b>, çdo muaj, pavarësisht numrit të ditëve të punës.
+      Paga minimale orare: <b>{{ labor.min_hourly_wage|floatformat:2 }} lekë</b>.
+      <span class="note">(VKM nr. 776/2025{% if rates.year < year %}; vlen deri në një VKM të re{% endif %}.)</span></p>
+  </div>
+
+  {% if deadlines %}
+  <div class="card">
+    <h3 style="margin-top:0">Afatet {{ year }}</h3>
+    <table>
+      {% for d in deadlines %}
+      <tr><td><b>{{ d.when }}</b></td><td>{{ d.title }}{% if d.basis %}<br><span class="note">{{ d.basis }}</span>{% endif %}</td></tr>
+      {% endfor %}
+    </table>
+    <p class="note">Kur afati bie në ditë pushimi, kontrollo me Drejtorinë e Përgjithshme të Tatimeve.</p>
+  </div>
+  {% endif %}
+
+  <p class="based-on"><b>Bazuar në:</b>
+    Ligji 7651/1992 “Për festat zyrtare dhe ditët përkujtimore”, i ndryshuar (lista sipas
+    <a href="https://inspektoriatipunes.gov.al/wp-content/uploads/2025/04/ADDITIONAL-REMUNERATION-11.3.2025.pdf" target="_blank" rel="noopener">Inspektoratit Shtetëror të Punës</a>) ·
+    {% with src=rows.0.holiday.source_url %}{% if src %}<a href="{{ src }}" target="_blank" rel="noopener">Banka e Shqipërisë, kalendari i festave zyrtare {{ year }}</a> ·{% endif %}{% endwith %}
+    <a href="https://gjykata.gov.al/media/5175/020208_kodi_punes_4685.pdf" target="_blank" rel="noopener">Kodi i Punës</a>, neni 86 ·
+    <a href="https://www.issh.gov.al/wp-content/uploads/2026/08/VKM-NR.-776-DATE-19.12.2025-PER-PERCAKTIMIN-E-PAGES-MINIMALE-NE-SHKALLE-VENDI.pdf" target="_blank" rel="noopener">VKM nr. 776/2025</a> ·
+    <a href="https://tatime.gov.al/wp-content/uploads/2026/09/Ligj-Nr.-29-2023-Per-Tatimin-mbi-te-Ardhurat-i-ndryshuar.pdf" target="_blank" rel="noopener">Ligji 29/2023</a>, nenet 12, 61, 63, 65, 67.</p>
+{% endblock %}
