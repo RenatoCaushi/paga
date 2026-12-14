@@ -82,7 +82,7 @@ The tax bands are rows in a `TaxBand` table linked to each `TaxYear` (from / to 
 - WhiteNoise for static files, Gunicorn
 - Chart.js
 - SMTP email (any provider)
-- Deployed on Render, with the daily job triggered by cron-job.org
+- Deployed on Render, with scheduled jobs run by GitHub Actions
 
 ## Project structure
 
@@ -129,8 +129,10 @@ python manage.py send_due_emails
 
 - **Build command:** `pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate`
 - **Start command:** `gunicorn config.wsgi`
-- **Daily job:** cron-job.org calls `GET https://<your-site>/cron/send-emails/` once a day with the header `X-Sync-Token: <SYNC_TOKEN>` (or `?token=<SYNC_TOKEN>`).
-- **News refresh:** cron-job.org calls `GET https://<your-site>/cron/refresh-news/` (for example every 2 hours) with the same token. It only refreshes the news and never sends emails. The feeds are read in parallel with an 8-second timeout each, so the request stays within Gunicorn's 30-second limit.
+- **Scheduled jobs (GitHub Actions):** both workflows first wake the sleeping free Render service: they request `/robots.txt` every 10 seconds, for up to 3 minutes, until the real file (containing "Sitemap") comes back. They then call the endpoint with the header `X-Sync-Token` from the repository secret `SYNC_TOKEN`. The job fails unless the endpoint answers HTTP 200 with `"ok": true`. Both can also be started by hand from the Actions tab ("Run workflow"). The shared script is `.github/scripts/cron.sh`.
+  - `.github/workflows/refresh-news.yml` calls `GET /cron/refresh-news/` every 2 hours.
+  - `.github/workflows/send-emails.yml` calls `GET /cron/send-emails/` daily at 07:00 UTC (08:00 in Tirana in winter, 09:00 in summer).
+- **News refresh:** `/cron/refresh-news/` only refreshes the news and never sends emails. The feeds are read in parallel with an 8-second timeout each, so the request stays within Gunicorn's 30-second limit.
 - **Cron responses:** both endpoints always return small JSON with counts only (under 500 bytes), for example `{"ok": true, "sources": 9, "added": 3, "deleted": 0, "errors": 1}`.
   - Details of a failing feed are shown in the admin (`NewsSource.last_error`) and written to the logs.
   - An unexpected error returns `{"ok": false, "error": "<ExceptionName>"}` with status 500, and the full traceback goes to the Render logs (`django.request` and `calculator` loggers).
@@ -144,7 +146,7 @@ python manage.py send_due_emails
 | `DEBUG` | `False` in production |
 | `DATABASE_URL` | PostgreSQL connection URL; SQLite is used when unset |
 | `SITE_URL` | Public base URL, used in emails, canonical and Open Graph tags |
-| `SYNC_TOKEN` | Secret for the `/cron/send-emails/` and `/cron/refresh-news/` endpoints |
+| `SYNC_TOKEN` | Secret for the `/cron/send-emails/` and `/cron/refresh-news/` endpoints. Set the same value on Render and as a GitHub Actions repository secret |
 | `EMAIL_HOST` | SMTP server. When unset, the subscribe form is hidden, `/abonohu/` returns 404 and the cron endpoint sends nothing |
 | `EMAIL_PORT` | SMTP port (default 587) |
 | `EMAIL_HOST_USER` | SMTP username |

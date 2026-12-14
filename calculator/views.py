@@ -164,7 +164,7 @@ def unsubscribe(request, token):
 
 def _cron(job):
     """Pikë cron-i me SYNC_TOKEN (header 'X-Sync-Token' ose ?token=). Përgjigjet janë gjithmonë
-    JSON të vogla (vetëm numra), që cron-job.org të mos ankohet për 'output too large';
+    JSON të vogla (vetëm numra), të lehta për t'u lexuar nga GitHub Actions (.github/workflows/);
     gabimet shkruhen me traceback te log-et."""
 
     @csrf_exempt

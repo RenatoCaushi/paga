@@ -1387,7 +1387,7 @@ class NewsCronTests(TestCase):
 
 @override_settings(EMAIL_ENABLED=True)
 class CronResponseSizeTests(TestCase):
-    """cron-job.org dështon me 'output too large': çdo përgjigje duhet të jetë JSON i vogël."""
+    """Çdo përgjigje e cron-it duhet të jetë JSON i vogël (vetëm numra)."""
 
     URLS = (reverse_lazy("cron_refresh_news"), reverse_lazy("cron_send_emails"))
 

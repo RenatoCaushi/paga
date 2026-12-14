@@ -209,7 +209,7 @@ def refresh_news(now=None, fetcher=None):
         source.save(update_fields=["last_checked_at", "last_error"])
 
     deleted, _ = NewsItem.objects.filter(published__lt=oldest).delete()
-    # Përgjigje e vogël (vetëm numra) për cron-job.org; detajet janë te log-et dhe në admin.
+    # Përgjigje e vogël (vetëm numra) për punët e planifikuara (GitHub Actions); detajet janë te log-et dhe në admin.
     return {"sources": len(sources), "added": added, "deleted": deleted, "errors": errors}
 
 

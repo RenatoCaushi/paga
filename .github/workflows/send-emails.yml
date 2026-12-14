@@ -1,0 +1,29 @@
+name: Send emails
+
+on:
+  schedule:
+    # 07:00 UTC = 08:00 in Tirana in winter (09:00 in summer, when Tirana is UTC+2).
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: send-emails
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Wake the site (Render free service sleeps)
+        run: bash .github/scripts/cron.sh wake
+
+      - name: Send due emails
+        run: bash .github/scripts/cron.sh call /cron/send-emails/
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}

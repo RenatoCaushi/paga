@@ -1,0 +1,28 @@
+name: Refresh news
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"   # every 2 hours (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh-news
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Wake the site (Render free service sleeps)
+        run: bash .github/scripts/cron.sh wake
+
+      - name: Refresh news
+        run: bash .github/scripts/cron.sh call /cron/refresh-news/
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
