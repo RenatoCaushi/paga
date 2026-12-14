@@ -1,4 +1,5 @@
 import hmac
+import logging
 import os
 
 from django.conf import settings
@@ -18,6 +19,8 @@ from .maternity import calculate as calculate_maternity, get_maternity_rules
 from .notice import calculate as calculate_notice, get_notice_rules
 from .models import Subscriber
 from .payroll import MAX_GROSS, get_rates, gross_to_net, min_net, net_to_gross
+
+logger = logging.getLogger(__name__)
 
 
 def parse_amount(raw):
@@ -159,35 +162,44 @@ def unsubscribe(request, token):
     return _message(request, **ctx)
 
 
-def _sync_token_error(request):
-    """None nëse SYNC_TOKEN (header 'X-Sync-Token' ose ?token=) është i saktë; përndryshe 404/403."""
-    expected = os.environ.get("SYNC_TOKEN", "").strip()
-    given = (request.headers.get("X-Sync-Token") or request.GET.get("token") or "").strip()
-    if not expected:
-        raise Http404
-    if not hmac.compare_digest(given.encode(), expected.encode()):
-        return JsonResponse({"error": "forbidden"}, status=403)
-    return None
+def _cron(job):
+    """Pikë cron-i me SYNC_TOKEN (header 'X-Sync-Token' ose ?token=). Përgjigjet janë gjithmonë
+    JSON të vogla (vetëm numra), që cron-job.org të mos ankohet për 'output too large';
+    gabimet shkruhen me traceback te log-et."""
+
+    @csrf_exempt
+    def view(request):
+        expected = os.environ.get("SYNC_TOKEN", "").strip()
+        given = (request.headers.get("X-Sync-Token") or request.GET.get("token") or "").strip()
+        if not expected:
+            return JsonResponse({"error": "not found"}, status=404)
+        if not hmac.compare_digest(given.encode(), expected.encode()):
+            return JsonResponse({"error": "forbidden"}, status=403)
+        try:
+            return JsonResponse({"ok": True, **job()})
+        except Exception as exc:
+            logger.exception("Cron %s dështoi", job.__name__)
+            return JsonResponse({"ok": False, "error": type(exc).__name__}, status=500)
+
+    view.__name__ = view.__qualname__ = f"cron_{job.__name__}"
+    return view
 
 
-@csrf_exempt
-def cron_send_emails(request):
-    """Thirret një herë në ditë nga cron-job.org me SYNC_TOKEN."""
-    if (error := _sync_token_error(request)) is not None:
-        return error
+def _send_emails():
     if not settings.EMAIL_ENABLED:
         # Mos i shëno email-et si të dërguara kur s'ka server email-i.
-        return JsonResponse({"skipped": "EMAIL_HOST not set"})
-    return JsonResponse(send_due_emails())
+        return {"skipped": "EMAIL_HOST not set"}
+    return send_due_emails()
 
 
-@csrf_exempt
-def cron_refresh_news(request):
-    """Vetëm rifreskon lajmet (p.sh. çdo 2 orë nga cron-job.org); nuk dërgon email-e."""
-    if (error := _sync_token_error(request)) is not None:
-        return error
+def _refresh_news():
     from .news import refresh_news
-    return JsonResponse(refresh_news())
+    return refresh_news()
+
+
+# Email-et një herë në ditë; lajmet p.sh. çdo 2 orë (pa dërguar email-e).
+cron_send_emails = _cron(_send_emails)
+cron_refresh_news = _cron(_refresh_news)
 
 
 def news(request):

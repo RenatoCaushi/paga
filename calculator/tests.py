@@ -429,8 +429,10 @@ class DueEmailTests(TestCase):
 
     def test_purges_old_unconfirmed(self):
         old = Subscriber.objects.create(email="old@example.com")
-        Subscriber.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=8))
-        Subscriber.objects.create(email="new@example.com")
+        noon = timezone.make_aware(timezone.datetime(2026, 12, 13, 12))  # "tani" i send_due_emails më 13.12
+        Subscriber.objects.filter(pk=old.pk).update(created_at=noon - timedelta(days=8))
+        new = Subscriber.objects.create(email="new@example.com")
+        Subscriber.objects.filter(pk=new.pk).update(created_at=noon - timedelta(days=1))
         self.assertEqual(send_due_emails(date(2026, 12, 13))["purged_unconfirmed"], 1)
         self.assertEqual(list(Subscriber.objects.values_list("email", flat=True)), ["new@example.com"])
 
@@ -522,7 +524,7 @@ class EmailToggleTests(TestCase):
         _active_2027()
         with mock.patch.dict(os.environ, {"SYNC_TOKEN": "secret"}):
             resp = self.client.get(reverse("cron_send_emails"), headers={"X-Sync-Token": "secret"})
-        self.assertEqual(resp.json(), {"skipped": "EMAIL_HOST not set"})
+        self.assertEqual(resp.json(), {"ok": True, "skipped": "EMAIL_HOST not set"})
         self.assertEqual(mail.outbox, [])
         self.assertIsNone(Subscriber.objects.get().rates_email_sent_at)
 
@@ -1321,10 +1323,33 @@ class NewsRefreshTests(TestCase):
         self.feeds["https://bad-xml.example/feed/"] = b"<html>not a feed"
         NewsSource.objects.create(name="HTML", feed_url="https://bad-xml.example/feed/")
         result = self.refresh()
-        self.assertEqual(set(result["errors"]), {"Prishur", "HTML"})
+        self.assertEqual(result["errors"], 2)   # vetëm numri; emrat dhe gabimet janë në admin
         self.assertEqual(NewsItem.objects.count(), 2)
         self.assertIn("TimeoutError", NewsSource.objects.get(name="Prishur").last_error)
         self.assertEqual(NewsSource.objects.get(name="Lajme").last_error, "")
+
+    def test_database_error_on_one_source_does_not_stop_others(self):
+        from django.db import OperationalError
+        from . import news
+        from .models import NewsItem, NewsSource
+        real_store = news._store
+
+        def store(source, *args):
+            if source.name == "Zyra":
+                raise OperationalError("SSL connection has been closed unexpectedly")
+            return real_store(source, *args)
+
+        with mock.patch("calculator.news._store", side_effect=store), \
+                self.assertLogs("calculator.news", "ERROR"):
+            result = self.refresh()
+        self.assertEqual((result["added"], result["errors"]), (1, 1))
+        self.assertEqual(NewsItem.objects.get().source.name, "Lajme")
+        self.assertIn("OperationalError", NewsSource.objects.get(name="Zyra").last_error)
+
+    def test_control_characters_removed(self):
+        from .news import _safe_link, strip_html
+        self.assertEqual(strip_html("Paga\x00 e\x0b re"), "Paga e re")
+        self.assertEqual(_safe_link("https://x.example/a\x00b"), "")
 
     def test_old_items_deleted_after_60_days(self):
         from .models import NewsItem
@@ -1355,9 +1380,51 @@ class NewsCronTests(TestCase):
             resp = self.client.get(self.url, headers={"X-Sync-Token": "secret"})
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(resp.json()["sources"], 9)
-            self.assertEqual(len(resp.json()["errors"]), 9)
+            self.assertEqual(resp.json()["errors"], 9)
             self.assertEqual(self.client.post(self.url + "?token=secret").status_code, 200)
             self.assertFalse(send.called)  # vetëm lajmet, pa email-e
+
+
+@override_settings(EMAIL_ENABLED=True)
+class CronResponseSizeTests(TestCase):
+    """cron-job.org dështon me 'output too large': çdo përgjigje duhet të jetë JSON i vogël."""
+
+    URLS = (reverse_lazy("cron_refresh_news"), reverse_lazy("cron_send_emails"))
+
+    def assertTiny(self, resp, status):
+        self.assertEqual(resp.status_code, status)
+        self.assertEqual(resp["Content-Type"], "application/json")
+        self.assertLess(len(resp.content), 500)
+        return resp.json()
+
+    def test_every_path_is_small_json(self):
+        for url in self.URLS:
+            with self.subTest(url=url):
+                with mock.patch.dict(os.environ, {"SYNC_TOKEN": ""}):
+                    self.assertTiny(self.client.get(url), 404)
+                with mock.patch.dict(os.environ, {"SYNC_TOKEN": "secret"}), \
+                        mock.patch("calculator.news.fetch", side_effect=TimeoutError("x" * 5000)):
+                    self.assertTiny(self.client.get(url, {"token": "nope"}), 403)
+                    body = self.assertTiny(self.client.get(url, {"token": "secret"}), 200)
+                    self.assertTrue(body["ok"])
+                    self.assertTrue(all(isinstance(v, (int, bool, str)) for v in body.values()))
+
+    def test_unexpected_error_is_logged_and_small(self):
+        from django.db import OperationalError
+        cases = (("cron_refresh_news", "calculator.news.refresh_news"),
+                 ("cron_send_emails", "calculator.views.send_due_emails"))
+        for name, target in cases:
+            with self.subTest(name=name), mock.patch.dict(os.environ, {"SYNC_TOKEN": "secret"}), \
+                    mock.patch(target, side_effect=OperationalError("server closed the connection")), \
+                    self.assertLogs("calculator.views", "ERROR") as logs:
+                body = self.assertTiny(self.client.get(reverse(name), {"token": "secret"}), 500)
+            self.assertEqual(body, {"ok": False, "error": "OperationalError"})
+            self.assertIn("Traceback", "\n".join(logs.output))
+
+    def test_db_connection_checked_and_500s_logged(self):
+        from django.conf import settings
+        self.assertTrue(settings.DATABASES["default"]["CONN_HEALTH_CHECKS"])
+        self.assertEqual(settings.LOGGING["loggers"]["django.request"]["handlers"], ["console"])
 
 
 class NewsPageTests(TestCase):

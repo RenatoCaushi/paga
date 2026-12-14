@@ -5,6 +5,7 @@ Baza: Ligji 35/2016 "Për të drejtat e autorit", neni 12/1/d (lajmet me karakte
 të thjeshtë informimi nuk mbrohen) dhe neni 80 (informimi i publikut, me burimin).
 """
 import html
+import logging
 import re
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +25,8 @@ MAX_BYTES = 3_000_000  # mos lexo feed-e gjigante
 
 ATOM = "{http://www.w3.org/2005/Atom}"
 
+logger = logging.getLogger(__name__)
+
 # --- Pastrimi i tekstit ---
 
 _BLOCKS = re.compile(r"<(script|style|figure)\b.*?</\1\s*>", re.S | re.I)
@@ -35,8 +38,12 @@ _NOISE = [
 ]
 
 
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")  # Postgres refuzon \x00 në tekst
+
+
 def strip_html(text):
-    text = _BLOCKS.sub(" ", text or "")
+    text = _CONTROL.sub("", text or "")
+    text = _BLOCKS.sub(" ", text)
     text = _TAGS.sub(" ", text)
     text = html.unescape(html.unescape(text))  # disa feed-e i kodojnë dy herë (&amp;#8230;)
     return re.sub(r"\s+", " ", text).strip()
@@ -110,7 +117,8 @@ def _date(raw):
 
 def _safe_link(link):
     link = (link or "").strip()
-    return link if link.startswith(("https://", "http://")) and len(link) <= 500 else ""
+    ok = link.startswith(("https://", "http://")) and len(link) <= 500 and not _CONTROL.search(link)
+    return link if ok else ""
 
 
 def parse_feed(data):
@@ -186,25 +194,41 @@ def refresh_news(now=None, fetcher=None):
     with ThreadPoolExecutor(max_workers=max(1, min(8, len(sources)))) as pool:
         results = list(pool.map(load, sources))
 
-    added, errors = 0, {}
+    added, errors = 0, 0
     for source, items, error in results:
-        for it in items:
-            published = min(it["published"] or now, now)
-            if published < oldest:
-                continue
-            summary_full = clean_summary(it["text"], limit=10_000)
-            if not source.skip_keyword_filter and not matches(f"{it['title']} {summary_full}", patterns):
-                continue
+        try:
+            added += _store(source, items, patterns, now, oldest)
+        except Exception as exc:  # p.sh. gabim databaze për një lajm: vazhdo me burimet e tjera
+            logger.exception("Lajmet: ruajtja dështoi për %s", source.name)
+            error = error or f"{type(exc).__name__}: {exc}"[:300]
+        if error:
+            errors += 1
+            logger.warning("Lajmet: %s – %s", source.name, error)
+        source.last_checked_at = now
+        source.last_error = error
+        source.save(update_fields=["last_checked_at", "last_error"])
+
+    deleted, _ = NewsItem.objects.filter(published__lt=oldest).delete()
+    # Përgjigje e vogël (vetëm numra) për cron-job.org; detajet janë te log-et dhe në admin.
+    return {"sources": len(sources), "added": added, "deleted": deleted, "errors": errors}
+
+
+def _store(source, items, patterns, now, oldest):
+    from django.db import transaction
+    from .models import NewsItem
+
+    added = 0
+    for it in items:
+        published = min(it["published"] or now, now)
+        if published < oldest:
+            continue
+        summary_full = clean_summary(it["text"], limit=10_000)
+        if not source.skip_keyword_filter and not matches(f"{it['title']} {summary_full}", patterns):
+            continue
+        with transaction.atomic():
             _, created = NewsItem.objects.get_or_create(link=it["link"], defaults={
                 "source": source, "title": it["title"], "published": published,
                 "summary": clean_summary(it["text"]),
             })
-            added += created
-        source.last_checked_at = now
-        source.last_error = error
-        source.save(update_fields=["last_checked_at", "last_error"])
-        if error:
-            errors[source.name] = error
-
-    deleted, _ = NewsItem.objects.filter(published__lt=oldest).delete()
-    return {"sources": len(sources), "added": added, "deleted": deleted, "errors": errors}
+        added += created
+    return added

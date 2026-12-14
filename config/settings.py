@@ -61,6 +61,9 @@ DATABASES = {
     'default': dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
         conn_max_age=600,
+        # Neon i mbyll lidhjet e papërdorura; kontrollo lidhjen para përdorimit,
+        # përndryshe kërkesa e parë pas një pushimi del me 500 (OperationalError).
+        conn_health_checks=True,
     )
 }
 
@@ -98,7 +101,11 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "loggers": {"calculator": {"handlers": ["console"], "level": "INFO"}},
+    "loggers": {
+        "calculator": {"handlers": ["console"], "level": "INFO"},
+        # Gabimet 500 me traceback në log-et e Render-it (pa këtë, Django i shkruan vetëm me DEBUG=True).
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+    },
 }
 
 STATIC_URL = 'static/'

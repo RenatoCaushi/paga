@@ -131,6 +131,10 @@ python manage.py send_due_emails
 - **Start command:** `gunicorn config.wsgi`
 - **Daily job:** cron-job.org calls `GET https://<your-site>/cron/send-emails/` once a day with the header `X-Sync-Token: <SYNC_TOKEN>` (or `?token=<SYNC_TOKEN>`).
 - **News refresh:** cron-job.org calls `GET https://<your-site>/cron/refresh-news/` (for example every 2 hours) with the same token. It only refreshes the news and never sends emails. The feeds are read in parallel with an 8-second timeout each, so the request stays within Gunicorn's 30-second limit.
+- **Cron responses:** both endpoints always return small JSON with counts only (under 500 bytes), for example `{"ok": true, "sources": 9, "added": 3, "deleted": 0, "errors": 1}`.
+  - Details of a failing feed are shown in the admin (`NewsSource.last_error`) and written to the logs.
+  - An unexpected error returns `{"ok": false, "error": "<ExceptionName>"}` with status 500, and the full traceback goes to the Render logs (`django.request` and `calculator` loggers).
+  - Database connections are checked before reuse (`conn_health_checks`), because Neon closes idle connections.
 
 ## Environment variables
 
